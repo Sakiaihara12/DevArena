@@ -20,16 +20,18 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
 Route::post('/admin/login', [AdminAuthController::class, 'login'])->middleware('throttle:5,1,admin-login');
 
-Route::get('/questions/random', [QuestionController::class, 'random']);
-Route::get('/questions', [QuestionController::class, 'getallquestions']);
-
 // Pemain: hanya token dari tabel users
 Route::middleware(['auth:sanctum', 'player'])->group(function () {
     Route::get('/user', function (Request $request) {
         return $request->user();
     });
+    Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/users', [UserController::class, 'index']);
+
+    // Bank soal (tanpa kunci jawaban)
+    Route::get('/questions/random', [QuestionController::class, 'random']);
+    Route::get('/questions', [QuestionController::class, 'getallquestions']);
 
     // Kartu hanya dibaca pemain. Membuat/mengubah kartu lewat /api/admin/cards.
     Route::get('/cards', [CardController::class, 'index']);
@@ -51,18 +53,17 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     // Match: lobby (waiting) -> battle (ongoing) -> hasil (finished)
     Route::get('/matches', [MatchController::class, 'index']);
     Route::post('/matches', [MatchController::class, 'store']);
+    Route::post('/matches/bot', [MatchController::class, 'storeBot']);
     Route::get('/matches/history', [MatchController::class, 'history']);
     Route::get('/matches/{roomCode}', [MatchController::class, 'show']);
     Route::post('/matches/{roomCode}/join', [MatchController::class, 'join']);
     Route::post('/matches/{roomCode}/leave', [MatchController::class, 'leave']);
 
+    // Battle
     Route::post('/matches/{roomCode}/play', [MatchController::class, 'play']);
     Route::post('/matches/{roomCode}/answer', [MatchController::class, 'answer']);
-
     Route::post('/matches/{roomCode}/end-turn', [MatchController::class, 'endTurn']);
     Route::post('/matches/{roomCode}/surrender', [MatchController::class, 'surrender']);
-    
-    Route::post('/matches/bot', [MatchController::class, 'storeBot']);
 });
 
 // Admin: token dari tabel admins (guard admin).
