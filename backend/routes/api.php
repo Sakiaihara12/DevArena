@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\AuthController as AdminAuthController;
+use App\Http\Controllers\Admin\CardController as AdminCardController;
+use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\DeckCardController;
@@ -23,8 +26,8 @@ Route::get('/questions', [QuestionController::class, 'getallquestions']);
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/users', [UserController::class, 'index']);
 
+    // Kartu hanya dibaca pemain. Membuat/mengubah kartu lewat /api/admin/cards.
     Route::get('/cards', [CardController::class, 'index']);
-    Route::post('/cards', [CardController::class, 'store']);
 
     Route::get('/decks', [DeckController::class, 'index']);
     Route::post('/decks', [DeckController::class, 'store']);
@@ -34,4 +37,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/user-inventories', [UserInventoryController::class, 'index']);
     Route::post('/user-inventories', [UserInventoryController::class, 'store']);
+});
+
+// Admin (tabel `admins`, guard `admin`)
+Route::prefix('admin')->name('admin.')->group(function () {
+    Route::post('/login', [AdminAuthController::class, 'login']);
+
+    Route::middleware('auth:admin')->group(function () {
+        Route::get('/me', [AdminAuthController::class, 'me']);
+        Route::post('/logout', [AdminAuthController::class, 'logout']);
+
+        Route::apiResource('cards', AdminCardController::class);
+        Route::apiResource('questions', AdminQuestionController::class);
+    });
 });
