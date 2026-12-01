@@ -28,4 +28,17 @@ return [
         'win' => 150,
         'lose' => 30,
     ],
+
+        'gacha' => [
+        'cost' => [1 => 100, 10 => 900], // harga pull ×1 dan ×10 (dalam gold)
+        'rates' => [5 => 2, 4 => 13],    // peluang dalam persen, sisanya dapat 3★
+        'pity' => 50,                    // pull ke-50 dijamin 5★
+    ],
+
+        'upgrade' => [
+        'max_level' => 5,
+        'gold_per_level' => 200,  // biaya = 200 × level sekarang (Lv1→2 = 200, Lv2→3 = 400, ...)
+        'duplicates_needed' => 1, // atau pakai 1 kartu duplikat
+        'attack_per_level' => 2,  // tiap naik level, attack +2
+    ],
 ];

@@ -3,210 +3,155 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
-use App\Models\GameMatch;
 use App\Models\User;
+use Database\Seeders\CardSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-class MatchLobbyApiTest extends TestCase
+class GameDataApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_player_can_create_room_and_becomes_host(): void
+    public function test_postman_can_register_login_and_get_a_sanitized_user_list(): void
     {
-        $host = $this->playerWithDeck();
-        Sanctum::actingAs($host);
+        // Register memberi starter pack, jadi database test perlu berisi kartu dulu
+        $this->seed(CardSeeder::class);
 
-        $response = $this->postJson('/api/matches', ['max_players' => 2])
-            ->assertCreated()
-            ->assertJsonPath('data.status', 'waiting')
-            ->assertJsonPath('data.mode', 'pvp')
-            ->assertJsonPath('data.host_user_id', $host->id)
-            ->assertJsonPath('data.players.0.hp', 100)
-            ->assertJsonCount(1, 'data.players');
+        $this->postJson('/api/register', [
+            'name' => 'Postman Tester',
+            'email' => 'postman@example.test',
+            'password' => 'secure-pass-123',
+        ])->assertCreated()
+            ->assertJsonMissingPath('data.password');
 
-        $this->assertSame(6, strlen($response->json('data.room_code')));
-    }
+        $user = User::query()->where('email', 'postman@example.test')->firstOrFail();
+        $this->assertTrue(Hash::check('secure-pass-123', $user->password));
 
-    public function test_one_vs_one_room_starts_when_second_player_joins(): void
-    {
-        $host = $this->playerWithDeck();
-        $guest = $this->playerWithDeck();
+        $login = $this->postJson('/api/login', [
+            'email' => 'postman@example.test',
+            'password' => 'secure-pass-123',
+            'device_name' => 'Postman',
+        ])->assertOk();
 
-        Sanctum::actingAs($host);
-        $roomCode = $this->postJson('/api/matches', ['max_players' => 2])->json('data.room_code');
-
-        Sanctum::actingAs($guest);
-        $this->postJson("/api/matches/{$roomCode}/join")
+        $this->withToken($login->json('data.token'))
+            ->getJson('/api/users')
             ->assertOk()
-            ->assertJsonPath('data.status', 'ongoing')
-            ->assertJsonPath('data.current_turn_user_id', $host->id)
-            ->assertJsonPath('data.turn_number', 1)
-            ->assertJsonCount(2, 'data.players');
-
-        Sanctum::actingAs($this->playerWithDeck());
-        $this->postJson("/api/matches/{$roomCode}/join")->assertStatus(409);
+            ->assertJsonPath('data.0.name', 'Postman Tester')
+            ->assertJsonMissingPath('data.0.email')
+            ->assertJsonMissingPath('data.0.password');
     }
 
-    public function test_player_without_active_deck_cannot_create_or_join(): void
-    {
-        $host = $this->playerWithDeck();
-        Sanctum::actingAs($host);
-        $roomCode = $this->postJson('/api/matches', ['max_players' => 3])->json('data.room_code');
-
-        Sanctum::actingAs(User::factory()->create());
-        $this->postJson('/api/matches', ['max_players' => 2])->assertStatus(422);
-        $this->postJson("/api/matches/{$roomCode}/join")->assertStatus(422);
-    }
-
-    public function test_player_cannot_be_in_two_rooms_at_once(): void
-    {
-        $host = $this->playerWithDeck();
-        Sanctum::actingAs($host);
-        $roomCode = $this->postJson('/api/matches', ['max_players' => 2])->json('data.room_code');
-
-        $this->postJson('/api/matches', ['max_players' => 2])
-            ->assertStatus(409)
-            ->assertJsonPath('message', "Kamu masih berada di room {$roomCode}.");
-        $this->postJson("/api/matches/{$roomCode}/join")->assertStatus(409);
-    }
-
-    public function test_team_match_splits_players_into_two_teams(): void
-    {
-        $players = collect(range(1, 4))->map(fn () => $this->playerWithDeck());
-
-        Sanctum::actingAs($players[0]);
-        $this->postJson('/api/matches', ['max_players' => 2, 'is_team_match' => true])->assertStatus(422);
-        $roomCode = $this->postJson('/api/matches', ['max_players' => 4, 'is_team_match' => true])
-            ->assertCreated()
-            ->json('data.room_code');
-
-        foreach ($players->slice(1) as $player) {
-            Sanctum::actingAs($player);
-            $response = $this->postJson("/api/matches/{$roomCode}/join")->assertOk();
-        }
-
-        $response->assertJsonPath('data.status', 'ongoing');
-        $teams = collect($response->json('data.players'))->countBy('team_group')->all();
-        $this->assertSame(['A' => 2, 'B' => 2], $teams);
-    }
-
-    public function test_leaving_lobby_moves_host_and_closes_empty_room(): void
-    {
-        $host = $this->playerWithDeck();
-        $guest = $this->playerWithDeck();
-
-        Sanctum::actingAs($host);
-        $roomCode = $this->postJson('/api/matches', ['max_players' => 3])->json('data.room_code');
-
-        Sanctum::actingAs($guest);
-        $this->postJson("/api/matches/{$roomCode}/join")->assertOk();
-
-        Sanctum::actingAs($host);
-        $this->postJson("/api/matches/{$roomCode}/leave")
-            ->assertOk()
-            ->assertJsonPath('data.host_user_id', $guest->id)
-            ->assertJsonCount(1, 'data.players');
-
-        Sanctum::actingAs($guest);
-        $this->postJson("/api/matches/{$roomCode}/leave")->assertOk();
-        $this->getJson("/api/matches/{$roomCode}")->assertNotFound();
-    }
-
-    public function test_cannot_leave_after_match_started(): void
-    {
-        $host = $this->playerWithDeck();
-        $guest = $this->playerWithDeck();
-
-        Sanctum::actingAs($host);
-        $roomCode = $this->postJson('/api/matches', ['max_players' => 2])->json('data.room_code');
-
-        Sanctum::actingAs($guest);
-        $this->postJson("/api/matches/{$roomCode}/join")->assertOk();
-        $this->postJson("/api/matches/{$roomCode}/leave")->assertStatus(409);
-    }
-
-    public function test_lobby_lists_waiting_rooms_and_history_lists_finished_matches(): void
-    {
-        $host = $this->playerWithDeck();
-        $guest = $this->playerWithDeck();
-
-        Sanctum::actingAs($host);
-        $roomCode = $this->postJson('/api/matches', ['max_players' => 2])->json('data.room_code');
-
-        $this->getJson('/api/matches')
-            ->assertOk()
-            ->assertJsonPath('data.0.room_code', $roomCode)
-            ->assertJsonPath('data.0.players_count', 1);
-
-        Sanctum::actingAs($guest);
-        $this->postJson("/api/matches/{$roomCode}/join")->assertOk();
-        $this->getJson('/api/matches')->assertOk()->assertJsonCount(0, 'data');
-
-        // Simulasi akhir battle (logika battle dibuat di fitur berikutnya)
-        $match = GameMatch::query()->where('room_code', $roomCode)->first();
-        $match->update(['status' => GameMatch::STATUS_FINISHED]);
-        $match->players()->where('user_id', $guest->id)->update(['is_winner' => true]);
-
-        $this->getJson('/api/matches/history')
-            ->assertOk()
-            ->assertJsonPath('data.0.room_code', $roomCode)
-            ->assertJsonPath('data.0.is_winner', true);
-    }
-
-    public function test_admin_token_cannot_use_match_endpoints(): void
-    {
-        Sanctum::actingAs(Admin::query()->create([
-            'name' => 'Admin',
-            'email' => 'admin@example.test',
-            'password' => 'admin-pass-123',
-        ]));
-
-        $this->getJson('/api/matches')->assertForbidden();
-    }
-
-    private function playerWithDeck(): User
+    public function test_authenticated_user_can_post_and_get_owned_game_data(): void
     {
         $user = User::factory()->create();
 
-        $deckId = DB::table('decks')->insertGetId([
+        // Admin membuat kartu dan memberikannya ke pemain
+        Sanctum::actingAs($this->makeAdmin());
+
+        $card = $this->postJson('/api/admin/cards', [
+            'name' => 'Postman Card',
+            'rarity' => 3,
+            'attack' => 10,
+            'effect_type' => 'damage',
+        ])->assertCreated()->json('data');
+
+        $inventory = $this->postJson('/api/admin/user-inventories', [
             'user_id' => $user->id,
-            'name' => 'Deck Utama',
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+            'card_id' => $card['id'],
+        ])->assertCreated()
+            ->assertJsonPath('data.user_id', $user->id)
+            ->json('data');
 
-        // Deck harus berisi tepat 15 kartu berbeda
-        for ($slot = 1; $slot <= config('game.deck_size'); $slot++) {
-            $cardId = DB::table('cards')->insertGetId([
-                'name' => "Kartu Test {$user->id}-{$slot}",
-                'rarity' => 3,
-                'cost' => 1,
-                'attack' => 10,
-                'effect_type' => 'damage',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        // Pemain menyusun deck dari kartu miliknya
+        Sanctum::actingAs($user);
 
-            $inventoryId = DB::table('user_inventories')->insertGetId([
-                'user_id' => $user->id,
-                'card_id' => $cardId,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        $deck = $this->postJson('/api/decks', [
+            'name' => 'Postman Deck',
+            'user_id' => 99999,
+        ])->assertCreated()
+            ->assertJsonPath('data.user_id', $user->id)
+            ->json('data');
 
-            DB::table('deck_cards')->insert([
-                'deck_id' => $deckId,
-                'user_inventory_id' => $inventoryId,
-                'slot' => $slot,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        $this->postJson('/api/deck-cards', [
+            'deck_id' => $deck['id'],
+            'user_inventory_id' => $inventory['id'],
+            'slot' => 1,
+        ])->assertCreated();
+
+        $this->getJson('/api/cards')->assertOk();
+        $this->getJson('/api/decks')->assertOk()->assertJsonPath('data.0.id', $deck['id']);
+        $this->getJson('/api/user-inventories')->assertOk()->assertJsonPath('data.0.id', $inventory['id']);
+        $this->getJson('/api/deck-cards')->assertOk()->assertJsonPath('data.0.slot', 1);
+    }
+
+    public function test_game_data_endpoints_require_a_sanctum_token(): void
+    {
+        $this->getJson('/api/cards')->assertUnauthorized();
+        $this->postJson('/api/decks', ['name' => 'No token'])->assertUnauthorized();
+    }
+
+    public function test_login_is_rate_limited_after_five_attempts_per_minute(): void
+    {
+        $credentials = [
+            'email' => 'unknown@example.test',
+            'password' => 'incorrect-password',
+        ];
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson('/api/login', $credentials)->assertUnauthorized();
         }
 
-        return $user;
+        $this->postJson('/api/login', $credentials)->assertTooManyRequests();
+    }
+
+    public function test_admin_can_login_with_admins_table_account(): void
+    {
+        $this->makeAdmin('admin@example.test', 'admin-pass-123');
+
+        $this->postJson('/api/admin/login', [
+            'email' => 'admin@example.test',
+            'password' => 'admin-pass-123',
+        ])->assertOk()
+            ->assertJsonPath('data.admin.email', 'admin@example.test')
+            ->assertJsonMissingPath('data.admin.password');
+
+        $this->postJson('/api/admin/login', [
+            'email' => 'admin@example.test',
+            'password' => 'wrong-password',
+        ])->assertUnauthorized();
+    }
+
+    public function test_player_cannot_use_admin_endpoints(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/admin/cards', [
+            'name' => 'Cheat Card',
+            'rarity' => 5,
+            'attack' => 999,
+            'effect_type' => 'damage',
+        ])->assertForbidden();
+
+        $this->postJson('/api/admin/user-inventories', ['user_id' => 1, 'card_id' => 1])
+            ->assertForbidden();
+    }
+
+    public function test_admin_token_cannot_use_player_endpoints(): void
+    {
+        Sanctum::actingAs($this->makeAdmin());
+
+        $this->getJson('/api/decks')->assertForbidden();
+        $this->postJson('/api/decks', ['name' => 'Admin Deck'])->assertForbidden();
+    }
+
+    private function makeAdmin(string $email = 'admin@example.test', string $password = 'admin-pass-123'): Admin
+    {
+        return Admin::query()->create([
+            'name' => 'Admin',
+            'email' => $email,
+            'password' => $password,
+        ]);
     }
 }
