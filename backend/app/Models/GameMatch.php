@@ -26,6 +26,7 @@ class GameMatch extends Model
         'status',
         'current_turn_user_id',
         'turn_number',
+        'turn_deadline',
         'battle_log',
     ];
 
@@ -36,6 +37,7 @@ class GameMatch extends Model
             'is_team_match' => 'boolean',
             'current_turn_user_id' => 'integer',
             'turn_number' => 'integer',
+            'turn_deadline' => 'datetime',
             'battle_log' => 'array',
         ];
     }

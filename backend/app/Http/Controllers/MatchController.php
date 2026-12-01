@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\GameMatch;
 use App\Models\MatchPlayer;
+use App\Models\Question;
+use App\Services\BattleEngine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -89,7 +91,7 @@ class MatchController extends Controller
     /**
      * Detail room: status, giliran, dan daftar pemain (dipakai frontend untuk polling).
      */
-    public function show(string $roomCode): JsonResponse
+    public function show(Request $request, string $roomCode): JsonResponse
     {
         $match = GameMatch::query()->where('room_code', Str::upper($roomCode))->first();
 
@@ -97,7 +99,7 @@ class MatchController extends Controller
             return $this->fail('Room tidak ditemukan.', 404);
         }
 
-        return response()->json(['data' => $this->present($match)]);
+        return response()->json(['data' => $this->present($match, $request->user()->id)]);
     }
 
     /**
@@ -218,20 +220,78 @@ class MatchController extends Controller
         return response()->json($matches);
     }
 
+    /**
+     * Battle: memainkan kartu dari tangan. Balasannya berisi soal trivia untuk kartu itu.
+     */
+    public function play(Request $request, string $roomCode): JsonResponse
+    {
+        $validated = $request->validate([
+            'inventory_id' => ['required', 'integer'],
+            'target_user_id' => ['nullable', 'integer'],
+        ]);
+
+        $userId = $request->user()->id;
+
+        return DB::transaction(function () use ($roomCode, $userId, $validated) {
+            $match = $this->lockedMatch($roomCode);
+
+            $result = BattleEngine::playCard(
+                $match,
+                $userId,
+                (int) $validated['inventory_id'],
+                isset($validated['target_user_id']) ? (int) $validated['target_user_id'] : null
+            );
+
+            return response()->json([
+                'result' => $result,
+                'data' => $this->present($match->fresh(), $userId),
+            ]);
+        });
+    }
+
+    /**
+     * Battle: menjawab soal dari kartu yang sedang dimainkan. answer null = waktu habis (dianggap salah).
+     */
+    public function answer(Request $request, string $roomCode): JsonResponse
+    {
+        $validated = $request->validate([
+            'answer' => ['nullable', 'in:A,B,C,D,a,b,c,d'],
+        ]);
+
+        $userId = $request->user()->id;
+
+        return DB::transaction(function () use ($roomCode, $userId, $validated) {
+            $match = $this->lockedMatch($roomCode);
+
+            $result = BattleEngine::answer($match, $userId, $validated['answer'] ?? null);
+
+            return response()->json([
+                'result' => $result,
+                'data' => $this->present($match->fresh(), $userId),
+            ]);
+        });
+    }
+
+    /**
+     * Room dikunci selama satu aksi battle supaya dua request tidak saling menimpa.
+     */
+    private function lockedMatch(string $roomCode): GameMatch
+    {
+        $match = GameMatch::query()
+            ->where('room_code', Str::upper($roomCode))
+            ->lockForUpdate()
+            ->first();
+
+        if (! $match) {
+            abort(404, 'Room tidak ditemukan.');
+        }
+
+        return $match;
+    }
+
     private function startMatch(GameMatch $match): void
     {
-        $firstPlayer = $match->players()->first();
-
-        $match->update([
-            'status' => GameMatch::STATUS_ONGOING,
-            'current_turn_user_id' => $firstPlayer->user_id,
-            'turn_number' => 1,
-            'battle_log' => [[
-                'event' => 'match_started',
-                'turn_user_id' => $firstPlayer->user_id,
-                'at' => now()->toIso8601String(),
-            ]],
-        ]);
+        BattleEngine::start($match);
     }
 
     /**
@@ -261,22 +321,22 @@ class MatchController extends Controller
     }
 
     /**
-     * Deck aktif milik pemain yang minimal berisi satu kartu.
+     * Deck aktif milik pemain yang berisi tepat 15 kartu.
      */
     private function activeDeckId(int $userId): ?int
-{
-    $deckId = DB::table('decks')
-        ->where('user_id', $userId)
-        ->where('is_active', true)
-        ->whereRaw(
-            '(select count(*) from deck_cards where deck_cards.deck_id = decks.id) = ?',
-            [config('game.deck_size')]
-        )
-        ->orderBy('id')
-        ->value('id');
+    {
+        $deckId = DB::table('decks')
+            ->where('user_id', $userId)
+            ->where('is_active', true)
+            ->whereRaw(
+                '(select count(*) from deck_cards where deck_cards.deck_id = decks.id) = ?',
+                [config('game.deck_size')]
+            )
+            ->orderBy('id')
+            ->value('id');
 
-    return $deckId ? (int) $deckId : null;
-}
+        return $deckId ? (int) $deckId : null;
+    }
 
     private function generateRoomCode(): string
     {
@@ -287,11 +347,15 @@ class MatchController extends Controller
         return $code;
     }
 
-    private function present(GameMatch $match): array
+    /**
+     * Data room untuk frontend. Kalau $viewerId adalah pemain di room ini,
+     * ditambah bagian "me" berisi kartu di tangannya (kartu pemain lain tidak pernah dikirim).
+     */
+    private function present(GameMatch $match, ?int $viewerId = null): array
     {
         $players = $match->players()->with('user:id,name')->get();
 
-        return [
+        $data = [
             'room_code' => $match->room_code,
             'mode' => $match->mode,
             'status' => $match->status,
@@ -299,6 +363,7 @@ class MatchController extends Controller
             'is_team_match' => $match->is_team_match,
             'turn_number' => $match->turn_number,
             'current_turn_user_id' => $match->current_turn_user_id,
+            'turn_deadline' => $match->turn_deadline?->toIso8601String(),
             'host_user_id' => $players->first()?->user_id,
             'players' => $players->map(fn (MatchPlayer $player) => [
                 'user_id' => $player->user_id,
@@ -306,10 +371,34 @@ class MatchController extends Controller
                 'team_group' => $player->team_group,
                 'hp' => $player->hp,
                 'shield' => $player->shield,
+                'ram' => $player->ram,
+                'hand_count' => count($player->hand ?? []),
+                'draw_count' => count($player->draw_pile ?? []),
+                'discard_count' => count($player->discard_pile ?? []),
+                'is_eliminated' => $player->is_eliminated,
+                'placement' => $player->placement,
                 'is_winner' => $player->is_winner,
             ])->values()->all(),
             'created_at' => $match->created_at,
         ];
+
+        $me = $viewerId ? $players->firstWhere('user_id', $viewerId) : null;
+
+        if ($me && $match->status !== GameMatch::STATUS_WAITING) {
+            $data['me'] = [
+                'user_id' => $me->user_id,
+                'ram' => $me->ram,
+                'hand' => BattleEngine::cardsInfo($me->hand ?? []),
+                // Soal yang belum dijawab (supaya modal trivia muncul lagi kalau halaman di-refresh)
+                'pending' => $me->pending_question_id ? [
+                    'inventory_id' => $me->pending_inventory_id,
+                    'target_user_id' => $me->pending_target_user_id,
+                    'question' => Question::query()->find($me->pending_question_id)?->toQuizArray(),
+                ] : null,
+            ];
+        }
+
+        return $data;
     }
 
     private function fail(string $message, int $status): JsonResponse
