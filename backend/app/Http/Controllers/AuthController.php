@@ -6,6 +6,8 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use App\Services\StarterPack;
+use Illuminate\Support\Facades\DB;
 
 class AuthController extends Controller
 {
@@ -43,11 +45,17 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'max:255'],
         ]);
 
-        $user = User::query()->create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-        ]);
+        $user = DB::transaction(function () use ($validated) {
+    $user = User::query()->create([
+        'name' => $validated['name'],
+        'email' => $validated['email'],
+        'password' => Hash::make($validated['password']),
+    ]);
+
+    StarterPack::grant($user);
+
+    return $user;
+    });
 
         return response()->json([
             'data' => $user->only(['id', 'name', 'email']),

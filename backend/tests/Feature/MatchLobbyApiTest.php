@@ -179,29 +179,33 @@ class MatchLobbyApiTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $cardId = DB::table('cards')->insertGetId([
-            'name' => 'Kartu Test',
-            'rarity' => 1,
-            'attack' => 10,
-            'effect_type' => 'damage',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // Deck harus berisi tepat 15 kartu berbeda
+        for ($slot = 1; $slot <= config('game.deck_size'); $slot++) {
+            $cardId = DB::table('cards')->insertGetId([
+                'name' => "Kartu Test {$user->id}-{$slot}",
+                'rarity' => 3,
+                'cost' => 1,
+                'attack' => 10,
+                'effect_type' => 'damage',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
 
-        $inventoryId = DB::table('user_inventories')->insertGetId([
-            'user_id' => $user->id,
-            'card_id' => $cardId,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+            $inventoryId = DB::table('user_inventories')->insertGetId([
+                'user_id' => $user->id,
+                'card_id' => $cardId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
 
-        DB::table('deck_cards')->insert([
-            'deck_id' => $deckId,
-            'user_inventory_id' => $inventoryId,
-            'slot' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+            DB::table('deck_cards')->insert([
+                'deck_id' => $deckId,
+                'user_inventory_id' => $inventoryId,
+                'slot' => $slot,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         return $user;
     }

@@ -39,6 +39,9 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     Route::get('/deck-cards', [DeckCardController::class, 'index']);
     Route::post('/deck-cards', [DeckCardController::class, 'store']);
 
+    Route::post('/decks/{id}/activate', [DeckController::class, 'activate']);
+    Route::delete('/deck-cards/{id}', [DeckCardController::class, 'destroy']);
+
     Route::get('/user-inventories', [UserInventoryController::class, 'index']);
 
     // Match: lobby (waiting) -> battle (ongoing) -> hasil (finished)

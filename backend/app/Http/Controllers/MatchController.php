@@ -61,7 +61,7 @@ class MatchController extends Controller
         $deckId = $this->activeDeckId($userId);
 
         if (! $deckId) {
-            return $this->fail('Kamu belum punya deck aktif yang berisi kartu.', 422);
+            return $this->fail('Kamu belum punya deck aktif berisi 15 kartu.', 422);
         }
 
         $match = DB::transaction(function () use ($maxPlayers, $isTeamMatch, $userId, $deckId) {
@@ -114,7 +114,7 @@ class MatchController extends Controller
         $deckId = $this->activeDeckId($userId);
 
         if (! $deckId) {
-            return $this->fail('Kamu belum punya deck aktif yang berisi kartu.', 422);
+            return $this->fail('Kamu belum punya deck aktif berisi 15 kartu.', 422);
         }
 
         return DB::transaction(function () use ($roomCode, $userId, $deckId) {
@@ -264,18 +264,19 @@ class MatchController extends Controller
      * Deck aktif milik pemain yang minimal berisi satu kartu.
      */
     private function activeDeckId(int $userId): ?int
-    {
-        $deckId = DB::table('decks')
-            ->where('user_id', $userId)
-            ->where('is_active', true)
-            ->whereExists(fn ($query) => $query->select(DB::raw(1))
-                ->from('deck_cards')
-                ->whereColumn('deck_cards.deck_id', 'decks.id'))
-            ->orderBy('id')
-            ->value('id');
+{
+    $deckId = DB::table('decks')
+        ->where('user_id', $userId)
+        ->where('is_active', true)
+        ->whereRaw(
+            '(select count(*) from deck_cards where deck_cards.deck_id = decks.id) = ?',
+            [config('game.deck_size')]
+        )
+        ->orderBy('id')
+        ->value('id');
 
-        return $deckId ? (int) $deckId : null;
-    }
+    return $deckId ? (int) $deckId : null;
+}
 
     private function generateRoomCode(): string
     {
