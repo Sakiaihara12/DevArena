@@ -58,6 +58,9 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
 
     Route::post('/matches/{roomCode}/play', [MatchController::class, 'play']);
     Route::post('/matches/{roomCode}/answer', [MatchController::class, 'answer']);
+
+    Route::post('/matches/{roomCode}/end-turn', [MatchController::class, 'endTurn']);
+    Route::post('/matches/{roomCode}/surrender', [MatchController::class, 'surrender']);
 });
 
 // Admin: token dari tabel admins (guard admin).

@@ -99,6 +99,12 @@ class MatchController extends Controller
             return $this->fail('Room tidak ditemukan.', 404);
         }
 
+        // Polling dari frontend sekaligus melewati giliran yang batas waktunya sudah habis
+        if ($match->status === GameMatch::STATUS_ONGOING && $match->turn_deadline?->isPast()) {
+            $this->resolveTimeout($roomCode);
+            $match->refresh();
+        }
+
         return response()->json(['data' => $this->present($match, $request->user()->id)]);
     }
 
@@ -231,6 +237,7 @@ class MatchController extends Controller
         ]);
 
         $userId = $request->user()->id;
+        $this->resolveTimeout($roomCode);
 
         return DB::transaction(function () use ($roomCode, $userId, $validated) {
             $match = $this->lockedMatch($roomCode);
@@ -259,6 +266,7 @@ class MatchController extends Controller
         ]);
 
         $userId = $request->user()->id;
+        $this->resolveTimeout($roomCode);
 
         return DB::transaction(function () use ($roomCode, $userId, $validated) {
             $match = $this->lockedMatch($roomCode);
@@ -270,6 +278,46 @@ class MatchController extends Controller
                 'data' => $this->present($match->fresh(), $userId),
             ]);
         });
+    }
+
+    /**
+     * Battle: mengakhiri giliran.
+     */
+    public function endTurn(Request $request, string $roomCode): JsonResponse
+    {
+        $userId = $request->user()->id;
+        $this->resolveTimeout($roomCode);
+
+        return DB::transaction(function () use ($roomCode, $userId) {
+            $match = $this->lockedMatch($roomCode);
+            BattleEngine::endTurn($match, $userId);
+
+            return response()->json(['data' => $this->present($match->fresh(), $userId)]);
+        });
+    }
+
+    /**
+     * Battle: menyerah (langsung tereliminasi).
+     */
+    public function surrender(Request $request, string $roomCode): JsonResponse
+    {
+        $userId = $request->user()->id;
+
+        return DB::transaction(function () use ($roomCode, $userId) {
+            $match = $this->lockedMatch($roomCode);
+            BattleEngine::surrender($match, $userId);
+
+            return response()->json(['data' => $this->present($match->fresh(), $userId)]);
+        });
+    }
+
+    /**
+     * Melewati giliran yang batas waktunya sudah habis. Dijalankan di transaksi tersendiri,
+     * supaya tetap tersimpan walaupun aksi berikutnya ditolak.
+     */
+    private function resolveTimeout(string $roomCode): void
+    {
+        DB::transaction(fn () => BattleEngine::checkTimeout($this->lockedMatch($roomCode)));
     }
 
     /**

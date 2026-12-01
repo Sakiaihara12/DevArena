@@ -223,7 +223,193 @@ class BattleEngine
 
         self::log($match, ['event' => 'card_resolved', 'user_id' => $userId] + $result);
 
+        $result['target_eliminated'] = false;
+
+        if ($target->hp === 0 && ! $target->is_eliminated) {
+            self::eliminate($match, $players, $target);
+            $result['target_eliminated'] = true;
+        }
+
+        $result['match_finished'] = $match->status === GameMatch::STATUS_FINISHED;
+
         return $result;
+    }
+
+    /**
+     * Pemain mengakhiri gilirannya. Sisa RAM hangus, giliran pindah ke pemain berikutnya yang masih hidup.
+     */
+    public static function endTurn(GameMatch $match, int $userId): void
+    {
+        $players = $match->players()->get();
+        $actor = self::actorForTurn($match, $players, $userId);
+
+        if ($actor->pending_question_id) {
+            abort(409, 'Jawab dulu soal dari kartu yang sedang dimainkan.');
+        }
+
+        self::log($match, ['event' => 'turn_ended', 'user_id' => $userId]);
+
+        self::advanceTurn($match, $players);
+    }
+
+    /**
+     * Pemain menyerah: langsung tereliminasi. Kalau sedang gilirannya, giliran pindah.
+     */
+    public static function surrender(GameMatch $match, int $userId): void
+    {
+        if ($match->status !== GameMatch::STATUS_ONGOING) {
+            abort(409, 'Match sedang tidak berlangsung.');
+        }
+
+        $players = $match->players()->get();
+        $player = $players->firstWhere('user_id', $userId);
+
+        if (! $player || $player->is_eliminated) {
+            abort(409, 'Kamu sudah tidak bermain di match ini.');
+        }
+
+        $wasTheirTurn = $match->current_turn_user_id === $userId;
+
+        self::log($match, ['event' => 'surrender', 'user_id' => $userId]);
+        self::eliminate($match, $players, $player);
+
+        if ($wasTheirTurn && $match->status === GameMatch::STATUS_ONGOING) {
+            self::advanceTurn($match, $players);
+        }
+    }
+
+    /**
+     * Kalau batas waktu giliran sudah lewat: soal yang belum dijawab dibatalkan (kartu tetap di tangan)
+     * dan giliran dilewati. Mengembalikan true kalau ada giliran yang dilewati.
+     */
+    public static function checkTimeout(GameMatch $match): bool
+    {
+        if ($match->status !== GameMatch::STATUS_ONGOING
+            || ! $match->turn_deadline
+            || $match->turn_deadline->isFuture()) {
+            return false;
+        }
+
+        $players = $match->players()->get();
+        $current = $players->firstWhere('user_id', $match->current_turn_user_id);
+
+        if ($current) {
+            $current->pending_question_id = null;
+            $current->pending_inventory_id = null;
+            $current->pending_target_user_id = null;
+            $current->save();
+        }
+
+        self::log($match, ['event' => 'turn_timeout', 'user_id' => $match->current_turn_user_id]);
+        self::advanceTurn($match, $players);
+
+        return true;
+    }
+
+    /**
+     * Giliran pindah ke pemain berikutnya (urut kursi) yang belum tereliminasi.
+     */
+    private static function advanceTurn(GameMatch $match, $players): void
+    {
+        $ordered = $players->values();
+        $count = $ordered->count();
+        $currentIndex = $ordered->search(fn (MatchPlayer $p) => $p->user_id === $match->current_turn_user_id);
+        $currentIndex = $currentIndex === false ? -1 : $currentIndex;
+
+        for ($step = 1; $step <= $count; $step++) {
+            $next = $ordered[($currentIndex + $step) % $count];
+
+            if (! $next->is_eliminated) {
+                self::beginTurn($match, $next);
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * Pemain tereliminasi. Di FFA, peringkatnya = jumlah pemain yang masih hidup saat ia kalah
+     * (yang kalah pertama dari 4 pemain = peringkat 4). Lalu cek apakah match sudah selesai.
+     */
+    private static function eliminate(GameMatch $match, $players, MatchPlayer $player): void
+    {
+        $aliveBefore = $players->where('is_eliminated', false)->count();
+
+        $player->is_eliminated = true;
+        $player->placement = $match->is_team_match ? null : $aliveBefore;
+        $player->pending_question_id = null;
+        $player->pending_inventory_id = null;
+        $player->pending_target_user_id = null;
+        $player->save();
+
+        self::log($match, ['event' => 'player_eliminated', 'user_id' => $player->user_id]);
+
+        self::checkWinner($match, $players);
+    }
+
+    /**
+     * FFA/1v1: selesai kalau tinggal satu pemain hidup.
+     * Tim: selesai kalau tinggal satu tim yang masih punya anggota hidup (seluruh anggota tim itu menang).
+     */
+    private static function checkWinner(GameMatch $match, $players): void
+    {
+        $alive = $players->where('is_eliminated', false);
+
+        if ($match->is_team_match) {
+            $teamsAlive = $alive->pluck('team_group')->unique();
+
+            if ($teamsAlive->count() <= 1) {
+                $winningTeam = $teamsAlive->first();
+                self::finish($match, $players, $players->where('team_group', $winningTeam));
+            }
+
+            return;
+        }
+
+        if ($alive->count() <= 1) {
+            self::finish($match, $players, $alive);
+        }
+    }
+
+    /**
+     * Mengakhiri match: menandai pemenang, mengisi peringkat, dan membagikan hadiah gold.
+     */
+    private static function finish(GameMatch $match, $players, $winners): void
+    {
+        $winnerIds = $winners->pluck('user_id')->all();
+        $rewards = [];
+
+        foreach ($players as $player) {
+            $isWinner = in_array($player->user_id, $winnerIds, true);
+
+            $player->is_winner = $isWinner;
+
+            if ($isWinner) {
+                $player->placement = 1;
+            } elseif ($match->is_team_match) {
+                $player->placement = 2;
+            } elseif ($player->placement === null) {
+                $player->placement = $players->count();
+            }
+
+            $player->save();
+
+            $reward = $isWinner ? config('game.reward.win') : config('game.reward.lose');
+            DB::table('users')->where('id', $player->user_id)->increment('gold', $reward);
+            $rewards[$player->user_id] = $reward;
+        }
+
+        $match->update([
+            'status' => GameMatch::STATUS_FINISHED,
+            'current_turn_user_id' => null,
+            'turn_deadline' => null,
+        ]);
+
+        self::log($match, [
+            'event' => 'match_finished',
+            'winner_user_ids' => $winnerIds,
+            'rewards' => $rewards,
+        ]);
     }
 
     /**
