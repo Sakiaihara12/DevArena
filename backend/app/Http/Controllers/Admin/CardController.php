@@ -18,9 +18,13 @@ class CardController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $card = Cards::query()->create($this->validated($request));
+    $data = $this->validated($request);
+    // Kalau biaya RAM tidak diisi, ikuti aturan rarity di config/game.php
+    $data['cost'] ??= config('game.cost_by_rarity')[$data['rarity']];
 
-        return response()->json(['data' => $card], 201);
+    $card = Cards::query()->create($data);
+
+    return response()->json(['data' => $card], 201);
     }
 
     public function show(Cards $card): JsonResponse
@@ -57,6 +61,7 @@ class CardController extends Controller
         return $request->validate([
             'name' => [$required, 'string', 'max:100'],
             'rarity' => [$required, 'integer', Rule::in([3, 4, 5])],
+            'cost' => ['sometimes', 'integer', 'between:0,10'],
             'attack' => [$required, 'integer', 'min:0', 'max:100000'],
             'effect_type' => [$required, Rule::in(Cards::EFFECT_TYPES)],
             'description' => ['nullable', 'string'],

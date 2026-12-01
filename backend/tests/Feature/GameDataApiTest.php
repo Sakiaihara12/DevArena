@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Admin;
 use App\Models\User;
+use Database\Seeders\CardSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
@@ -15,6 +16,9 @@ class GameDataApiTest extends TestCase
 
     public function test_postman_can_register_login_and_get_a_sanitized_user_list(): void
     {
+        // Register memberi starter pack, jadi database test perlu berisi kartu dulu
+        $this->seed(CardSeeder::class);
+
         $this->postJson('/api/register', [
             'name' => 'Postman Tester',
             'email' => 'postman@example.test',
@@ -48,7 +52,7 @@ class GameDataApiTest extends TestCase
 
         $card = $this->postJson('/api/admin/cards', [
             'name' => 'Postman Card',
-            'rarity' => 1,
+            'rarity' => 3,
             'attack' => 10,
             'effect_type' => 'damage',
         ])->assertCreated()->json('data');

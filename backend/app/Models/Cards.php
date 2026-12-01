@@ -11,6 +11,7 @@ class Cards extends Model
     protected $fillable = [
         'name',
         'rarity',
+        'cost',
         'attack',
         'effect_type',
         'description',
@@ -20,6 +21,7 @@ class Cards extends Model
     {
         return [
             'rarity' => 'integer',
+            'cost' => 'integer',
             'attack' => 'integer',
         ];
     }

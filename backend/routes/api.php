@@ -7,6 +7,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\DeckCardController;
 use App\Http\Controllers\DeckController;
+use App\Http\Controllers\GachaController;
 use App\Http\Controllers\MatchController;
 use App\Http\Controllers\QuestionController;
 use App\Http\Controllers\UserController;
@@ -19,54 +20,60 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1,login');
 Route::post('/admin/login', [AdminAuthController::class, 'login'])->middleware('throttle:5,1,admin-login');
 
-Route::get('/questions/random', [QuestionController::class, 'random']);
-Route::get('/questions', [QuestionController::class, 'getallquestions']);
-
 // Pemain: hanya token dari tabel users
 Route::middleware(['auth:sanctum', 'player'])->group(function () {
     Route::get('/user', function (Request $request) {
         return $request->user();
     });
+    Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/users', [UserController::class, 'index']);
+
+    // Bank soal (tanpa kunci jawaban)
+    Route::get('/questions/random', [QuestionController::class, 'random']);
+    Route::get('/questions', [QuestionController::class, 'getallquestions']);
 
     // Kartu hanya dibaca pemain. Membuat/mengubah kartu lewat /api/admin/cards.
     Route::get('/cards', [CardController::class, 'index']);
 
     Route::get('/decks', [DeckController::class, 'index']);
     Route::post('/decks', [DeckController::class, 'store']);
+    Route::post('/decks/{id}/activate', [DeckController::class, 'activate']);
 
     Route::get('/deck-cards', [DeckCardController::class, 'index']);
     Route::post('/deck-cards', [DeckCardController::class, 'store']);
+    Route::delete('/deck-cards/{id}', [DeckCardController::class, 'destroy']);
 
     Route::get('/user-inventories', [UserInventoryController::class, 'index']);
+    Route::post('/user-inventories/{id}/upgrade', [UserInventoryController::class, 'upgrade']);
+
+    Route::get('/gacha', [GachaController::class, 'info']);
+    Route::post('/gacha/pull', [GachaController::class, 'pull']);
 
     // Match: lobby (waiting) -> battle (ongoing) -> hasil (finished)
     Route::get('/matches', [MatchController::class, 'index']);
     Route::post('/matches', [MatchController::class, 'store']);
+    Route::post('/matches/bot', [MatchController::class, 'storeBot']);
     Route::get('/matches/history', [MatchController::class, 'history']);
     Route::get('/matches/{roomCode}', [MatchController::class, 'show']);
     Route::post('/matches/{roomCode}/join', [MatchController::class, 'join']);
     Route::post('/matches/{roomCode}/leave', [MatchController::class, 'leave']);
+
+    // Battle
+    Route::post('/matches/{roomCode}/play', [MatchController::class, 'play']);
+    Route::post('/matches/{roomCode}/answer', [MatchController::class, 'answer']);
+    Route::post('/matches/{roomCode}/end-turn', [MatchController::class, 'endTurn']);
+    Route::post('/matches/{roomCode}/surrender', [MatchController::class, 'surrender']);
 });
 
-// Admin: hanya token dari tabel admins
-Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
-    Route::get('/cards', [CardController::class, 'index']);
-    Route::post('/cards', [CardController::class, 'store']);
+// Admin: token dari tabel admins (guard admin).
+// Guard sanctum ikut dicek supaya token pemain mendapat 403 (bukan admin), bukan 401.
+Route::middleware(['auth:admin,sanctum', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/me', [AdminAuthController::class, 'me']);
+    Route::post('/logout', [AdminAuthController::class, 'logout']);
+
+    Route::apiResource('cards', AdminCardController::class);
+    Route::apiResource('questions', AdminQuestionController::class);
 
     Route::post('/user-inventories', [UserInventoryController::class, 'store']);
-});
-
-// Admin (tabel `admins`, guard `admin`)
-Route::prefix('admin')->name('admin.')->group(function () {
-    Route::post('/login', [AdminAuthController::class, 'login']);
-
-    Route::middleware('auth:admin')->group(function () {
-        Route::get('/me', [AdminAuthController::class, 'me']);
-        Route::post('/logout', [AdminAuthController::class, 'logout']);
-
-        Route::apiResource('cards', AdminCardController::class);
-        Route::apiResource('questions', AdminQuestionController::class);
-    });
 });

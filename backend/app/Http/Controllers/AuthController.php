@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\StarterPack;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
@@ -35,6 +37,7 @@ class AuthController extends Controller
             ],
         ]);
     }
+
     public function register(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -43,14 +46,33 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'max:255'],
         ]);
 
-        $user = User::query()->create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-        ]);
+        // Akun dan starter pack dibuat bersamaan: kalau starter pack gagal, akun juga batal dibuat
+        $user = DB::transaction(function () use ($validated) {
+            $user = User::query()->create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
+            ]);
+
+            StarterPack::grant($user);
+
+            return $user;
+        });
 
         return response()->json([
             'data' => $user->only(['id', 'name', 'email']),
         ], 201);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $token = $request->user()->currentAccessToken();
+
+        // Token login (Bearer) dihapus supaya tidak bisa dipakai lagi
+        if ($token && method_exists($token, 'delete')) {
+            $token->delete();
+        }
+
+        return response()->json(['message' => 'Logout berhasil.']);
     }
 }
