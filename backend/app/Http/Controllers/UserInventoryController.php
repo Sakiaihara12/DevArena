@@ -21,8 +21,9 @@ class UserInventoryController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $userId = $request->user()->id;
+        $userId = $request->input('user_id');
         $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
             'card_id' => [
                 'required',
                 'integer',
@@ -35,7 +36,7 @@ class UserInventoryController extends Controller
 
         $now = now();
         $id = DB::table('user_inventories')->insertGetId([
-            'user_id' => $userId,
+            'user_id' => $validated['user_id'],
             'card_id' => $validated['card_id'],
             'level' => $validated['level'] ?? 1,
             'duplicates' => $validated['duplicates'] ?? 0,
