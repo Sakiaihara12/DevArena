@@ -80,6 +80,11 @@ class BattleEngine
             'user_id' => $player->user_id,
             'ram' => $player->ram,
         ]);
+
+        // Giliran bot langsung dijalankan oleh server
+        if (Bot::isBot($player->user_id)) {
+            Bot::playTurn($match, $player);
+        }
     }
 
     /**
@@ -379,6 +384,11 @@ class BattleEngine
         $winnerIds = $winners->pluck('user_id')->all();
         $rewards = [];
 
+        // Mode latihan vs bot memberi hadiah lebih kecil supaya tidak dipakai untuk farming gold
+        $isBotMatch = $match->mode === 'bot';
+        $winReward = config($isBotMatch ? 'game.reward.bot_win' : 'game.reward.win');
+        $loseReward = config($isBotMatch ? 'game.reward.bot_lose' : 'game.reward.lose');
+
         foreach ($players as $player) {
             $isWinner = in_array($player->user_id, $winnerIds, true);
 
@@ -394,7 +404,12 @@ class BattleEngine
 
             $player->save();
 
-            $reward = $isWinner ? config('game.reward.win') : config('game.reward.lose');
+            // Bot tidak menerima gold
+            if (Bot::isBot($player->user_id)) {
+                continue;
+            }
+
+            $reward = $isWinner ? $winReward : $loseReward;
             DB::table('users')->where('id', $player->user_id)->increment('gold', $reward);
             $rewards[$player->user_id] = $reward;
         }

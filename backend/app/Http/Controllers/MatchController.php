@@ -6,6 +6,7 @@ use App\Models\GameMatch;
 use App\Models\MatchPlayer;
 use App\Models\Question;
 use App\Services\BattleEngine;
+use App\Services\Bot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -86,6 +87,46 @@ class MatchController extends Controller
         });
 
         return response()->json(['data' => $this->present($match)], 201);
+    }
+
+    /**
+     * Mode latihan: match 1 lawan 1 melawan AI Bot. Langsung mulai, pemain jalan duluan.
+     */
+    public function storeBot(Request $request): JsonResponse
+    {
+        $userId = $request->user()->id;
+
+        if ($active = $this->activeMatchFor($userId)) {
+            return $this->fail("Kamu masih berada di room {$active->room_code}.", 409);
+        }
+
+        $deckId = $this->activeDeckId($userId);
+
+        if (! $deckId) {
+            return $this->fail('Kamu belum punya deck aktif berisi 15 kartu.', 422);
+        }
+
+        $match = DB::transaction(function () use ($userId, $deckId) {
+            $bot = Bot::user();
+
+            $match = GameMatch::query()->create([
+                'room_code' => $this->generateRoomCode(),
+                'mode' => 'bot',
+                'max_players' => 2,
+                'is_team_match' => false,
+                'status' => GameMatch::STATUS_WAITING,
+                'turn_number' => 0,
+            ]);
+
+            $match->players()->create(['user_id' => $userId, 'deck_id' => $deckId]);
+            $match->players()->create(['user_id' => $bot->id, 'deck_id' => Bot::deckId($bot)]);
+
+            BattleEngine::start($match);
+
+            return $match;
+        });
+
+        return response()->json(['data' => $this->present($match->fresh(), $userId)], 201);
     }
 
     /**

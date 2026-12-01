@@ -27,6 +27,8 @@ return [
     'reward' => [
         'win' => 150,
         'lose' => 30,
+        'bot_win' => 50,   // menang melawan bot
+        'bot_lose' => 10,  // kalah melawan bot
     ],
 
         'gacha' => [
