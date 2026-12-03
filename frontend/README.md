@@ -1,16 +1,11 @@
-# React + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Integrasi Laravel API
 
-Currently, two official plugins are available:
+1. Pastikan backend Laravel berjalan di `http://127.0.0.1:8000`.
+2. Salin `.env.example` menjadi `.env` di folder frontend (jika belum ada).
+3. Pastikan `VITE_API_URL=http://127.0.0.1:8000/api`.
+4. Jalankan `npm install`, lalu `npm run dev`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Token login disimpan di `sessionStorage` browser dan otomatis dihapus saat logout. Login dan register menggunakan endpoint Laravel. Halaman kartu, inventory, gacha, deck, lobby, battle server, dan riwayat memakai endpoint yang tercantum di `API.md` backend.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Catatan: ukuran deck mengikuti aturan backend, yaitu 15 kartu. Perubahan deck dilakukan pada draft deck baru agar deck aktif bawaan tidak diubah langsung.
