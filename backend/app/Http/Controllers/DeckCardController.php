@@ -19,7 +19,7 @@ class DeckCardController extends Controller
             DB::table('deck_cards')
                 ->whereIn('deck_id', $userDeckIds)
                 ->orderBy('id')
-                ->paginate(50)
+                ->get ()
         );
     }
 

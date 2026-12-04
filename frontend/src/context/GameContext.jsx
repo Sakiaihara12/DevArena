@@ -76,13 +76,36 @@ export function GameProvider({ children }) {
   }, []);
 
   const refreshDecks = useCallback(async () => {
-    const [deckPayload, cardPayload] = await Promise.all([request('/decks'), request('/deck-cards')]);
+    const [deckPayload, cardPayload] = await Promise.all([
+      request('/decks'),
+      request('/deck-cards'),
+    ]);
+
     const nextDecks = rows(deckPayload);
     const nextDeckCards = rows(cardPayload);
+
     setDecks(nextDecks);
     setDeckCards(nextDeckCards);
+
     const active = nextDecks.find((d) => d.is_active) || null;
     setActiveDeckId(active?.id ?? null);
+
+    // Pulihkan draft yang tersimpan
+    const savedDraftId = Number(
+      localStorage.getItem('devarena_draft_deck_id')
+    );
+
+    const savedDraft = nextDecks.find(
+      (d) => Number(d.id) === savedDraftId && !d.is_active
+    );
+
+    if (savedDraft) {
+      setDraftDeckId(savedDraft.id);
+    } else {
+      setDraftDeckId(null);
+      localStorage.removeItem('devarena_draft_deck_id');
+    }
+
     return { decks: nextDecks, deckCards: nextDeckCards, active };
   }, []);
 
@@ -104,7 +127,7 @@ export function GameProvider({ children }) {
   }, []);
 
   const refreshGameData = useCallback(async () => {
-    const tasks = [refreshUser(), refreshInventory(), refreshDecks(), refreshHistory(), request('/cards').then((p) => setAllCards(rows(p).map(normalizeCard))).catch(() => {})];
+    const tasks = [refreshUser(), refreshInventory(), refreshDecks(), refreshHistory(), request('/cards').then((p) => setAllCards(rows(p).map(normalizeCard))).catch(() => { })];
     await Promise.all(tasks);
   }, [refreshUser, refreshInventory, refreshDecks, refreshHistory]);
 
@@ -166,38 +189,121 @@ export function GameProvider({ children }) {
   const toggleDeckCard = async (inventoryId) => {
     let targetDeckId = draftDeckId;
     let currentCards;
+
     if (!targetDeckId) {
-      const active = decks.find((d) => d.id === activeDeckId);
+      const active = decks.find((d) => Number(d.id) === Number(activeDeckId));
+
       if (!active) throw new Error('Deck aktif belum tersedia.');
-      const created = unwrap(await request('/decks', { method: 'POST', body: { name: 'Main Deck (Draft)' } }));
+
+      const created = unwrap(
+        await request('/decks', {
+          method: 'POST',
+          body: { name: 'Main Deck (Draft)' },
+        })
+      );
+
       targetDeckId = created.id;
+
       setDraftDeckId(targetDeckId);
-      const activeCards = deckCards.filter((c) => c.deck_id === activeDeckId);
+      localStorage.setItem(
+        'devarena_draft_deck_id',
+        String(targetDeckId)
+      );
+
+      const activeCards = deckCards.filter(
+        (c) => Number(c.deck_id) === Number(activeDeckId)
+      );
+
       for (const [index, card] of activeCards.entries()) {
-        await request('/deck-cards', { method: 'POST', body: { deck_id: targetDeckId, user_inventory_id: card.user_inventory_id, slot: index + 1 } });
+        await request('/deck-cards', {
+          method: 'POST',
+          body: {
+            deck_id: targetDeckId,
+            user_inventory_id: card.user_inventory_id,
+            slot: index + 1,
+          },
+        });
       }
-      currentCards = rows(await request('/deck-cards')).filter((c) => c.deck_id === targetDeckId);
-      setDeckCards(rows(await request('/deck-cards')));
+
+      currentCards = rows(await request('/deck-cards')).filter(
+        (c) => Number(c.deck_id) === Number(targetDeckId)
+      );
     } else {
-      currentCards = deckCards.filter((c) => c.deck_id === targetDeckId);
+      currentCards = deckCards.filter(
+        (c) => Number(c.deck_id) === Number(targetDeckId)
+      );
     }
-    const existing = currentCards.find((c) => Number(c.user_inventory_id) === Number(inventoryId));
+
+    const existing = currentCards.find(
+      (c) => Number(c.user_inventory_id) === Number(inventoryId)
+    );
+
     if (existing) {
-      await request(`/deck-cards/${existing.id}`, { method: 'DELETE' });
+      await request(`/deck-cards/${existing.id}`, {
+        method: 'DELETE',
+      });
     } else {
-      if (currentCards.length >= 15) throw new Error('Deck sudah penuh (15 kartu).');
-      await request('/deck-cards', { method: 'POST', body: { deck_id: targetDeckId, user_inventory_id: inventoryId, slot: currentCards.length + 1 } });
+      if (currentCards.length >= 15) {
+        throw new Error('Deck sudah penuh (15 kartu).');
+      }
+
+      // Cari slot kosong, bukan menggunakan jumlah kartu + 1
+      const usedSlots = new Set(
+        currentCards.map((c) => Number(c.slot))
+      );
+
+      let freeSlot = 1;
+
+      while (usedSlots.has(freeSlot) && freeSlot <= 15) {
+        freeSlot++;
+      }
+
+      if (freeSlot > 15) {
+        throw new Error('Tidak ada slot kosong.');
+      }
+
+      await request('/deck-cards', {
+        method: 'POST',
+        body: {
+          deck_id: targetDeckId,
+          user_inventory_id: inventoryId,
+          slot: freeSlot,
+        },
+      });
     }
+
     const cardPayload = await request('/deck-cards');
+
     setDeckCards(rows(cardPayload));
-    setDecks((prev) => prev.some((d) => d.id === targetDeckId) ? prev : [...prev, { id: targetDeckId, name: 'Main Deck (Draft)', is_active: false }]);
+
+    setDecks((prev) =>
+      prev.some((d) => Number(d.id) === Number(targetDeckId))
+        ? prev
+        : [
+          ...prev,
+          {
+            id: targetDeckId,
+            name: 'Main Deck (Draft)',
+            is_active: false,
+          },
+        ]
+    );
   };
 
   const activateDeck = async () => {
-    const active = decks.find((d) => d.id === (draftDeckId || activeDeckId));
+    const active = decks.find(
+      (d) => Number(d.id) === Number(draftDeckId || activeDeckId)
+    );
+
     if (!active) throw new Error('Deck belum tersedia.');
-    await request(`/decks/${active.id}/activate`, { method: 'POST' });
+
+    await request(`/decks/${active.id}/activate`, {
+      method: 'POST',
+    });
+
     setDraftDeckId(null);
+    localStorage.removeItem('devarena_draft_deck_id');
+
     await refreshDecks();
   };
 
