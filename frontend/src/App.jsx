@@ -9,6 +9,7 @@ import DeckBuilderPage from './pages/DeckBuilderPage';
 import LobbyPage from './pages/LobbyPage';
 import BattlePage from './pages/BattlePage';
 import HistoryPage from './pages/HistoryPage';
+import LeaderboardPage from './pages/LeaderboardPage';
 
 function ProtectedRoutes() {
   const { user, ready } = useGame();
@@ -30,6 +31,7 @@ export default function App() {
             <Route path="/lobby" element={<LobbyPage />} />
             <Route path="/battle" element={<BattlePage />} />
             <Route path="/history" element={<HistoryPage />} />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

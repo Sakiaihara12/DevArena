@@ -15,6 +15,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInventoryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\LeaderboardController;
 
 // Auth: dibatasi 5 percobaan per menit per IP, hitungan login & register terpisah
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1,register');
@@ -28,6 +29,7 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     });
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/profile', [ProfileController::class, 'show']);
+    Route::get('/leaderboard', [LeaderboardController::class, 'index']);
 
     Route::get('/users', [UserController::class, 'index']);
 
