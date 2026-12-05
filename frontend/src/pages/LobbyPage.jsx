@@ -1,1017 +1,354 @@
-
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import Navbar from '../components/Navbar';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
+import { ArenaBackground, Avatar, Button, Chip, Panel, Tag } from '../components/ui';
+import NavbarV2 from '../components/ui/NavbarV2';
+import { COLORS, avatarColor } from '../components/ui/theme';
 
-const C = {
-  panel: '#1b1e3b',
-  card: '#242748',
-  inner: '#0f1126',
-  ink: '#0a0b18',
-  line: '#323663',
-  text: '#eef0ff',
-  muted: '#a3a8d0',
-  cyan: '#22d3ee',
-  green: '#4ade80',
-  purple: '#a855f7',
-  pink: '#ff4f93',
-  yellow: '#ffd23f',
-  red: '#ff4d7a',
-};
+// Lobby v2: pilih mode, buat/gabung room, dan ruang tunggu.
 
-const HEAD = "'Baloo 2', sans-serif";
-const BODY = "'Nunito', sans-serif";
-const MONO = "'JetBrains Mono', monospace";
-
-const DECK_SIZE = 15;
-const POLL_MS = 2000;
 const CODE_LENGTH = 6;
-
-const getValue = (c) =>
-  c.value ?? c.power ?? c.atk ?? c.attack ?? 0;
+const WAIT_POLL_MS = 3000;
 
 const MODES = [
-  {
-    id: 'bot',
-    icon: 'bot()',
-    color: C.green,
-    title: 'Latihan vs AI Bot',
-    badge: 'MVP',
-    badgeColor: C.green,
-    desc: 'Langsung mulai. Lawan bot untuk berlatih strategi dan trivia.',
-    tags: ['1 pemain', 'lawan AI'],
-  },
-  {
-    id: 'pvp',
-    icon: '1v1',
-    color: C.cyan,
-    title: 'PvP 1v1',
-    badge: 'MVP',
-    badgeColor: C.green,
-    desc: 'Buat room lalu bagikan kode, atau gabung ke room teman.',
-    tags: ['2 pemain', 'giliran bergantian'],
-  },
-  {
-    id: 'ffa',
-    icon: 'FFA',
-    color: C.purple,
-    title: 'Free-For-All',
-    badge: 'SEGERA',
-    badgeColor: C.line,
-    desc: '3–4 pemain saling berhadapan.',
-    tags: ['3–4 pemain'],
-    disabled: true,
-  },
-  {
-    id: 'team',
-    icon: '2v2',
-    color: C.pink,
-    title: 'Tim 2v2',
-    badge: 'SEGERA',
-    badgeColor: C.line,
-    desc: 'Dua tim bekerja sama dalam pertandingan.',
-    tags: ['2 lawan 2'],
-    disabled: true,
-  },
+  { key: 'bot', icon: 'bot()', color: COLORS.green, title: 'Latihan vs AI Bot', tag: 'MVP', desc: 'Langsung mulai. Lawan bot, cocok untuk latihan trivia.' },
+  { key: 'pvp', icon: '1v1', color: COLORS.cyan, title: 'PvP 1v1', tag: 'MVP', desc: 'Buat room lalu bagikan kode, atau gabung ke room teman.' },
+  { key: 'ffa', icon: 'ffa', color: '#a855f7', title: 'Free-For-All', tag: 'BONUS', desc: '3–4 pemain saling serang. Pilih target tiap serangan.' },
+  { key: 'team', icon: '2v2', color: COLORS.pink, title: 'Tim 2v2', tag: 'SEGERA', desc: 'Dua tim, heal & shield bisa ke teman satu tim.', disabled: true },
 ];
 
 const STEPS = [
-  ['01', C.cyan, 'Ambil kartu sampai tangan berisi 3'],
-  ['02', C.yellow, 'Mainkan kartu selama RAM cukup'],
-  ['03', C.green, 'Jawab trivia untuk mengaktifkan efek'],
-  ['04', C.pink, 'Akhiri giliran untuk melanjutkan permainan'],
+  ['01', COLORS.cyan, 'Ambil kartu sampai tangan berisi 3'],
+  ['02', COLORS.yellow, 'Mainkan kartu selama RAM cukup'],
+  ['03', COLORS.green, 'Jawab trivia, benar = efek ×1.2'],
+  ['04', COLORS.pink, 'Akhiri giliran, RAM sisa hangus'],
 ];
 
-const box = (extra = {}) => ({
-  border: `2px solid ${C.ink}`,
-  boxShadow: `0 4px 0 ${C.ink}`,
-  ...extra,
-});
+/* ================= Ruang tunggu ================= */
 
-const buttonStyle = (bg, color) =>
-  box({
-    width: '100%',
-    padding: '16px',
-    borderRadius: 12,
-    background: bg,
-    color,
-    fontFamily: HEAD,
-    fontSize: 18,
-    fontWeight: 800,
-    cursor: 'pointer',
-  });
-
-export default function LobbyPage() {
-  const navigate = useNavigate();
-
-  const {
-    activeDeck = [],
-    createRoom,
-    startBot,
-    joinRoom,
-    checkRoom,
-    cancelRoom,
-  } = useGame();
-
-  const [mode, setMode] = useState('pvp');
-  const [room, setRoom] = useState(null);
-  const [joinCode, setJoinCode] = useState('');
-  const [error, setError] = useState('');
+function WaitingRoom({ room, myId, onCancel, onStart, busy }) {
   const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const players = room.players || [];
+  const slots = Array.from({ length: room.max_players || 2 }, (_, i) => players[i] || null);
+  const full = room.status !== 'waiting';
+  const modeLabel = room.max_players > 2 ? `Free-For-All ${room.max_players} pemain` : 'PvP 1v1';
 
-  const pollRef = useRef(null);
-
-  const deckReady = activeDeck.length === DECK_SIZE;
-  const totalAtk = activeDeck.reduce(
-    (sum, card) => sum + getValue(card),
-    0
-  );
-
-  const active = MODES.find((item) => item.id === mode);
-
-  const blocked = !deckReady || busy;
-  const joinBlocked =
-    blocked || joinCode.length !== CODE_LENGTH;
-
-  // Polling status room setiap 2 detik
-  useEffect(() => {
-    if (!room || room.status !== 'waiting' || !checkRoom) {
-      return;
-    }
-
-    pollRef.current = setInterval(async () => {
-      try {
-        const res = await checkRoom(room.code);
-        const status =
-          typeof res === 'string' ? res : res?.status;
-
-        if (status && status !== 'waiting') {
-          clearInterval(pollRef.current);
-          navigate('/battle', {
-            state: {
-              mode: 'pvp',
-              roomCode: room.code,
-            },
-          });
-        }
-      } catch {
-        // Coba kembali pada interval berikutnya.
-      }
-    }, POLL_MS);
-
-    return () => clearInterval(pollRef.current);
-  }, [room, navigate, checkRoom]);
-
-  // Memulai pertandingan melawan Bot
-  const handleStartBot = async () => {
-    if (!deckReady || busy) return;
-
-    setBusy(true);
-    setError('');
-
+  const copy = async () => {
     try {
-      const res = await startBot();
-      const code = res?.room_code || res?.code;
-
-      if (!code) {
-        throw new Error(
-          'Server tidak mengembalikan kode match.'
-        );
-      }
-
-      navigate('/battle', {
-        state: {
-          mode: 'bot',
-          roomCode: code,
-        },
-      });
-    } catch (err) {
-      setError(
-        err.message || 'Gagal memulai match bot.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Membuat room PvP
-  const handleCreate = async () => {
-    if (!deckReady || busy) return;
-
-    setError('');
-    setBusy(true);
-
-    try {
-      const res = createRoom ? await createRoom() : null;
-
-      const code =
-        typeof res === 'string'
-          ? res
-          : res?.room_code || res?.code;
-
-      if (!code) {
-        throw new Error(
-          'Server tidak mengembalikan kode room.'
-        );
-      }
-
-      setRoom({
-        code,
-        status: res?.status || 'waiting',
-      });
-    } catch (err) {
-      setError(
-        err.message || 'Gagal membuat room.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Bergabung ke room teman
-  const handleJoin = async (event) => {
-    event.preventDefault();
-
-    const code = joinCode.trim().toUpperCase();
-
-    if (!deckReady || busy) return;
-
-    if (code.length !== CODE_LENGTH) {
-      return setError(
-        `Masukkan kode room ${CODE_LENGTH} karakter.`
-      );
-    }
-
-    setError('');
-    setBusy(true);
-
-    try {
-      if (joinRoom) {
-        await joinRoom(code);
-      }
-
-      navigate('/battle', {
-        state: {
-          mode: 'pvp',
-          roomCode: code,
-        },
-      });
-    } catch (err) {
-      setError(
-        err.message ||
-        'Room tidak ditemukan atau sudah penuh.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Membatalkan room
-  const handleCancel = async () => {
-    clearInterval(pollRef.current);
-
-    try {
-      if (cancelRoom && room) {
-        await cancelRoom(room.code);
-      }
-    } catch {
-      // Tetap tutup tampilan room di UI.
-    }
-
-    setRoom(null);
-    setCopied(false);
-  };
-
-  // Menyalin kode room
-  const handleCopy = async () => {
-    if (!room) return;
-
-    try {
-      await navigator.clipboard.writeText(room.code);
+      await navigator.clipboard.writeText(room.room_code);
       setCopied(true);
-
-      setTimeout(() => {
-        setCopied(false);
-      }, 1500);
-    } catch {
-      setError('Tidak bisa menyalin kode room.');
-    }
-  };
-
-  const roomCard = {
-    background: C.inner,
-    border: `2px solid ${C.line}`,
-    borderRadius: 16,
-    padding: 22,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 16,
-  };
-
-  const headingStyle = {
-    margin: 0,
-    fontFamily: HEAD,
-    fontSize: 22,
-  };
-
-  const paragraphStyle = {
-    margin: 0,
-    color: C.muted,
-    fontSize: 14,
-    lineHeight: 1.5,
+      setTimeout(() => setCopied(false), 1500);
+    } catch { /* clipboard ditolak browser */ }
   };
 
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{
-        background: C.ink,
-        color: C.text,
-        fontFamily: BODY,
-      }}
-    >
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=JetBrains+Mono:wght@500;700&family=Nunito:wght@400;600;800&display=swap');
-
-        .lobby {
-          max-width: 1280px;
-          margin: 0 auto;
-          padding: 32px 24px;
-          width: 100%;
-        }
-
-        .lobby * {
-          box-sizing: border-box;
-        }
-
-        .lobby-grid {
-          display: grid;
-          grid-template-columns: 440px 1fr;
-          gap: 24px;
-          align-items: start;
-        }
-
-        .lobby-rooms {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 18px;
-        }
-
-        .lobby-steps {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 12px;
-        }
-
-        .lobby button:focus-visible {
-          outline: 3px solid ${C.text};
-          outline-offset: 2px;
-        }
-
-        .lobby button:disabled {
-          opacity: .5;
-          cursor: not-allowed;
-        }
-
-        .lobby-mode:hover:not(:disabled) {
-          transform: translateY(-2px);
-        }
-
-        .lobby-dot span {
-          animation: lobby-dot 1.2s infinite;
-        }
-
-        .lobby-dot span:nth-child(2) {
-          animation-delay: .2s;
-        }
-
-        .lobby-dot span:nth-child(3) {
-          animation-delay: .4s;
-        }
-
-        @keyframes lobby-dot {
-          0%, 80%, 100% { opacity: .2 }
-          40% { opacity: 1 }
-        }
-
-        @keyframes lobby-scan {
-          from { transform: translateX(-100%); }
-          to { transform: translateX(300%); }
-        }
-
-        .lobby-scan {
-          animation: lobby-scan 1.4s linear infinite;
-        }
-
-        @media (max-width: 1100px) {
-          .lobby-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-
-        @media (max-width: 700px) {
-          .lobby {
-            padding: 24px 16px;
-          }
-
-          .lobby-rooms {
-            grid-template-columns: 1fr;
-          }
-
-          .lobby-steps {
-            grid-template-columns: 1fr 1fr;
-          }
-
-          .lobby-panel {
-            padding: 20px !important;
-          }
-        }
-      `}</style>
-
-      <Navbar />
-
-      <main className="lobby flex-1">
-        {/* Header */}
-        <header
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 16,
-            marginBottom: 24,
-          }}
-        >
-          <div>
-            <div
-              style={{
-                fontFamily: MONO,
-                fontSize: 13,
-                color: C.cyan,
-              }}
-            >
-              // pilih mode pertandingan
-            </div>
-
-            <h1
-              style={{
-                margin: 0,
-                fontFamily: HEAD,
-                fontSize: 40,
-                lineHeight: 1.1,
-              }}
-            >
-              Lobby
-            </h1>
-          </div>
-
-          <div
-            style={box({
-              display: 'flex',
-              alignItems: 'center',
-              gap: 20,
-              background: C.panel,
-              borderRadius: 14,
-              padding: '10px 12px 10px 18px',
-            })}
-          >
+    <div className="da-pop-in fixed inset-0 z-40 flex items-center justify-center bg-[#0a0c1a]/70 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="waiting-title" className="w-full max-w-[640px]">
+        <Panel className="flex flex-col gap-5 rounded-[22px] p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 11,
-                  color: C.muted,
-                }}
-              >
-                deck dipakai
-              </div>
-
-              <div
-                style={{
-                  fontFamily: HEAD,
-                  fontWeight: 700,
-                  fontSize: 16,
-                }}
-              >
-                Main Deck · {activeDeck.length}/{DECK_SIZE}{' '}
-                <span
-                  style={{
-                    color: deckReady ? C.green : C.pink,
-                  }}
-                >
-                  {deckReady ? '✓' : '!'}
-                </span>
-              </div>
+              <p className="font-mono text-xs text-da-cyan">// room {modeLabel}</p>
+              <h2 id="waiting-title" className="font-display text-3xl font-extrabold text-da-text">{full ? 'Lawan bergabung!' : 'Menunggu lawan...'}</h2>
             </div>
-
-            <button
-              type="button"
-              onClick={() => navigate('/deck')}
-              style={box({
-                background: C.card,
-                color: C.text,
-                borderRadius: 8,
-                padding: '8px 12px',
-                fontFamily: HEAD,
-                fontWeight: 700,
-                cursor: 'pointer',
-              })}
-            >
-              Ganti ⇄
-            </button>
+            <span className="flex items-center gap-2 rounded-full border-2 border-da-line bg-da-inset px-3 py-1 font-mono text-[11px] text-da-muted">
+              <span className="da-pulse-ring size-2 rounded-full bg-da-green" aria-hidden /> cek otomatis tiap 3 dtk
+            </span>
           </div>
-        </header>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border-2 border-da-line bg-da-inset px-5 py-4">
+            <div>
+              <p className="font-mono text-[11px] text-da-dim">kode room</p>
+              <p className="font-mono text-4xl font-bold tracking-[0.15em] text-da-yellow">{room.room_code}</p>
+            </div>
+            <Button onClick={copy}>{copied ? 'Tersalin ✓' : 'Salin kode'}</Button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {slots.map((p, i) => (
+              <React.Fragment key={p?.user_id ?? `slot-${i}`}>
+                {i > 0 && <span className="font-display text-2xl font-extrabold text-da-yellow">vs</span>}
+                {p ? (
+                  <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[16px] border-3 border-da-ink bg-da-panel-2 px-4 py-3 shadow-pop-sm">
+                    <Avatar name={p.name} color={p.user_id === myId ? COLORS.pink : avatarColor(i)} size={44} />
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-base font-extrabold text-da-text">{p.name}{p.user_id === myId ? ' (kamu)' : ''}</p>
+                      <p className="font-mono text-[11px] text-da-green">✓ siap{p.user_id === room.host_user_id ? ' · host' : ''}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[16px] border-2 border-dashed border-da-line px-4 py-3">
+                    <span className="flex size-11 items-center justify-center rounded-[12px] border-2 border-da-line font-display font-extrabold text-da-dim">?</span>
+                    <div>
+                      <p className="font-display text-base font-extrabold text-da-dim">Slot kosong</p>
+                      <p className="font-mono text-[11px] text-da-faint">menunggu...</p>
+                    </div>
+                  </div>
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-[auto_1fr] gap-3">
+            <Button variant="ghost" size="lg" className="text-base" onClick={onCancel} disabled={busy || full}>Batalkan</Button>
+            <Button variant="cta" size="lg" className="text-lg" onClick={onStart} disabled={!full}>Mulai battle</Button>
+          </div>
+          <p className="font-body text-sm text-da-muted">
+            {full ? 'Room penuh, battle dimulai otomatis...' : 'Battle mulai otomatis begitu room penuh.'}
+          </p>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+/* ================= Halaman ================= */
+
+export default function LobbyPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, apiRequest, startBot, joinRoom, checkRoom, cancelRoom, activeDeck = [], decks = [] } = useGame();
+
+  const initialMode = ['bot', 'pvp', 'ffa'].includes(location.state?.mode) ? location.state.mode : 'pvp';
+  const [mode, setMode] = useState(initialMode);
+  const [ffaSize, setFfaSize] = useState(4);
+  const [code, setCode] = useState('');
+  const [room, setRoom] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const codeInput = useRef(null);
+  const [codeFocused, setCodeFocused] = useState(false);
+
+  const activeDeckInfo = decks.find((d) => d.is_active);
+  const deckReady = activeDeck.length === 15;
+  const myId = user?.id;
+
+  const goBattle = (roomCode, battleMode) => navigate('/battle', { state: { roomCode, mode: battleMode } });
+
+  // Buka lagi room yang masih menunggu (dari Dashboard)
+  useEffect(() => {
+    const resume = location.state?.resumeRoom;
+    if (!resume) return;
+    checkRoom(resume).then((state) => {
+      if (state?.status === 'waiting') setRoom(state);
+      else if (state?.status === 'ongoing') goBattle(resume, state.mode);
+    }).catch(() => {});
+  }, [location.state?.resumeRoom]);
+
+  // Ruang tunggu: cek tiap 3 detik, masuk battle begitu room penuh
+  useEffect(() => {
+    if (!room?.room_code || room.status !== 'waiting') return undefined;
+    let alive = true;
+    const timer = setInterval(async () => {
+      try {
+        const latest = await checkRoom(room.room_code);
+        if (!alive || !latest) return;
+        setRoom(latest);
+        if (latest.status === 'ongoing') setTimeout(() => goBattle(latest.room_code, latest.mode), 900);
+      } catch { /* coba lagi di interval berikutnya */ }
+    }, WAIT_POLL_MS);
+    return () => { alive = false; clearInterval(timer); };
+  }, [room?.room_code, room?.status]);
+
+  const run = async (task) => {
+    setBusy(true);
+    setError('');
+    try { await task(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
+
+  const onBot = () => run(async () => {
+    const res = await startBot();
+    goBattle(res.room_code || res.code, 'bot');
+  });
+
+  const onCreate = () => run(async () => {
+    const payload = await apiRequest('/matches', {
+      method: 'POST',
+      body: { max_players: mode === 'ffa' ? ffaSize : 2 },
+    });
+    setRoom(payload?.data ?? payload);
+  });
+
+  const onJoin = () => run(async () => {
+    const roomCode = code.trim().toUpperCase();
+    if (roomCode.length !== CODE_LENGTH) throw new Error(`Kode room harus ${CODE_LENGTH} karakter.`);
+    const state = await joinRoom(roomCode);
+    if (state?.status === 'ongoing') goBattle(roomCode, state.mode);
+    else setRoom(state);
+  });
+
+  const onCancel = () => run(async () => {
+    await cancelRoom(room.room_code);
+    setRoom(null);
+  });
+
+  const selected = MODES.find((m) => m.key === mode);
+
+  return (
+    <ArenaBackground>
+      <NavbarV2 />
+      <main className="mx-auto flex max-w-[1440px] flex-col gap-7 px-4 py-8 lg:px-20 lg:py-10">
+        <section className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="font-mono text-sm text-da-cyan">// pilih mode pertandingan</p>
+            <h1 className="font-display text-[40px] font-extrabold leading-tight text-da-text">Lobby</h1>
+          </div>
+          <div className="flex items-center gap-4 rounded-[14px] border-3 border-da-ink bg-da-panel py-2 pl-4 pr-2 shadow-pop-sm">
+            <div>
+              <p className="font-mono text-[10px] text-da-dim">deck dipakai</p>
+              <p className="font-display text-base font-extrabold text-da-text">
+                {activeDeckInfo?.name || 'Main Deck'} · {activeDeck.length}/15{' '}
+                <span style={{ color: deckReady ? COLORS.green : COLORS.pink }}>{deckReady ? '✓' : '!'}</span>
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => navigate('/deck')}>Ganti ⇄</Button>
+          </div>
+        </section>
 
         {!deckReady && (
-          <div
-            role="alert"
-            style={{
-              marginBottom: 20,
-              padding: 16,
-              background: `${C.pink}12`,
-              border: `1px solid ${C.pink}`,
-              borderRadius: 10,
-              color: C.pink,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <span>
-              Deck kamu baru {activeDeck.length}/{DECK_SIZE} kartu.
-              Lengkapi dulu sebelum bertanding.
-            </span>
-
-            <button
-              onClick={() => navigate('/deck')}
-              style={{
-                color: C.cyan,
-                textDecoration: 'underline',
-                cursor: 'pointer',
-              }}
-            >
-              Atur deck
-            </button>
-          </div>
+          <p className="rounded-[12px] border-2 border-da-pink bg-[#3a1b2c] px-4 py-3 font-body text-sm text-da-text">
+            Deck aktif harus berisi tepat 15 kartu sebelum bisa bertanding. <button type="button" onClick={() => navigate('/deck')} className="cursor-pointer font-bold text-da-cyan hover:underline">Susun deck →</button>
+          </p>
         )}
 
-        <div className="lobby-grid">
-          {/* Pilihan mode */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 18,
-            }}
-          >
-            {MODES.map((item) => {
-              const selected = item.id === mode;
-
+        <div className="grid items-start gap-6 lg:grid-cols-[440px_1fr]">
+          {/* ===== Daftar mode ===== */}
+          <div className="flex flex-col gap-4" role="radiogroup" aria-label="Mode">
+            {MODES.map((m) => {
+              const active = mode === m.key;
               return (
                 <button
-                  key={item.id}
+                  key={m.key}
                   type="button"
-                  disabled={item.disabled}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    setMode(item.id);
-                    setError('');
-                  }}
-                  className="lobby-mode"
-                  style={box({
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 18,
-                    textAlign: 'left',
-                    padding: 18,
-                    borderRadius: 16,
-                    color: C.text,
-                    fontFamily: BODY,
-                    background: selected ? C.card : C.panel,
-                    border: `3px solid ${
-                      selected ? C.cyan : C.ink
-                    }`,
-                    cursor: item.disabled ? 'not-allowed' : 'pointer',
-                    transition: 'transform .2s',
-                    opacity: item.disabled ? 0.55 : 1,
-                  })}
+                  role="radio"
+                  aria-checked={active}
+                  disabled={m.disabled}
+                  onClick={() => { setMode(m.key); setError(''); }}
+                  className={[
+                    'flex cursor-pointer items-center gap-4 rounded-[18px] border-3 bg-da-panel p-4 text-left shadow-pop transition-transform disabled:cursor-not-allowed disabled:opacity-45',
+                    active ? 'border-da-cyan bg-da-panel-2' : 'border-da-ink hover:-translate-y-0.5',
+                  ].join(' ')}
                 >
-                  <span
-                    style={box({
-                      width: 56,
-                      height: 56,
-                      flexShrink: 0,
-                      display: 'grid',
-                      placeItems: 'center',
-                      borderRadius: 12,
-                      background: item.color,
-                      color: C.ink,
-                      fontFamily: MONO,
-                      fontWeight: 700,
-                      fontSize: 16,
-                    })}
-                  >
-                    {item.icon}
+                  <span className="flex size-14 shrink-0 items-center justify-center rounded-[12px] border-3 border-da-ink font-mono text-sm font-bold text-da-ink shadow-pop-sm" style={{ background: m.color }}>
+                    {m.icon}
                   </span>
-
-                  <span style={{ flex: 1 }}>
-                    <span
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        flexWrap: 'wrap',
-                        fontFamily: HEAD,
-                        fontWeight: 800,
-                        fontSize: 20,
-                      }}
-                    >
-                      {item.title}
-
-                      <span
-                        style={{
-                          fontFamily: MONO,
-                          fontSize: 10,
-                          padding: '1px 6px',
-                          borderRadius: 5,
-                          background: item.badgeColor,
-                          color: item.disabled ? C.muted : C.ink,
-                        }}
-                      >
-                        {item.badge}
-                      </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-center gap-2 font-display text-xl font-extrabold text-da-text">
+                      {m.title}
+                      <Tag color={m.tag === 'MVP' ? COLORS.green : m.tag === 'BONUS' ? '#a855f7' : COLORS.line} textColor={m.disabled ? COLORS.muted : COLORS.ink} className="text-[9px]">{m.tag}</Tag>
                     </span>
-
-                    <span
-                      style={{
-                        display: 'block',
-                        ...paragraphStyle,
-                      }}
-                    >
-                      {item.desc}
-                    </span>
+                    <span className="font-body text-sm text-da-muted">{m.desc}</span>
                   </span>
-
-                  {selected && (
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: 24,
-                        height: 24,
-                        flexShrink: 0,
-                        borderRadius: '50%',
-                        background: C.cyan,
-                        color: C.ink,
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontWeight: 800,
-                      }}
-                    >
-                      ✓
-                    </span>
-                  )}
+                  {active && <span className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-da-ink bg-da-cyan font-bold text-da-ink" aria-hidden>✓</span>}
                 </button>
               );
             })}
           </div>
 
-          {/* Panel kanan */}
-          <section
-            className="lobby-panel"
-            style={box({
-              background: C.panel,
-              borderRadius: 20,
-              padding: 28,
-              minWidth: 0,
-            })}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 12,
-                marginBottom: 20,
-              }}
-            >
-              <h2
-                style={{
-                  margin: 0,
-                  fontFamily: HEAD,
-                  fontSize: 26,
-                }}
-              >
-                {active.title}
-              </h2>
+          {/* ===== Panel aksi ===== */}
+          <Panel className="flex flex-col gap-6 rounded-[22px] p-5 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-2xl font-extrabold text-da-text">{selected.title}</h2>
+              <div className="flex flex-wrap gap-2">
+                <Chip className="bg-da-inset">{mode === 'ffa' ? '3–4 pemain' : mode === 'bot' ? '1 lawan bot' : '2 pemain'}</Chip>
+                <Chip className="bg-da-inset">giliran bergantian</Chip>
+                <Chip className="bg-da-inset">60 dtk / giliran</Chip>
+              </div>
+            </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                }}
-              >
-                {active.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    style={{
-                      fontFamily: MONO,
-                      fontSize: 12,
-                      color: C.muted,
-                      border: `2px solid ${C.line}`,
-                      borderRadius: 99,
-                      padding: '3px 10px',
-                    }}
-                  >
-                    {tag}
-                  </span>
+            {mode === 'bot' ? (
+              <div className="flex flex-col gap-4 rounded-[16px] border-2 border-da-line bg-da-inset p-5">
+                <p className="font-body text-sm text-da-muted">Bot menjawab trivia dengan peluang 50%. Hadiah lebih kecil dari PvP, tapi bagus untuk mengasah hafalan materi.</p>
+                <Button variant="cta" size="lg" className="text-lg sm:w-fit" onClick={onBot} disabled={busy || !deckReady}>
+                  {busy ? 'Menyiapkan...' : 'Mulai latihan →'}
+                </Button>
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="flex flex-col gap-4 rounded-[16px] border-2 border-da-line bg-da-inset p-5">
+                  <h3 className="font-display text-lg font-extrabold text-da-text">Buat room</h3>
+                  <p className="font-body text-sm text-da-muted">Kamu jadi host. Kode room muncul dan bisa dibagikan ke lawan.</p>
+                  {mode === 'ffa' && (
+                    <div className="flex gap-2" role="radiogroup" aria-label="Jumlah pemain">
+                      {[3, 4].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          role="radio"
+                          aria-checked={ffaSize === n}
+                          onClick={() => setFfaSize(n)}
+                          className={`flex-1 cursor-pointer rounded-[10px] border-2 py-2 font-display font-bold ${ffaSize === n ? 'border-da-ink bg-da-cyan text-da-ink' : 'border-da-line text-da-text'}`}
+                        >
+                          {n} pemain
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex-1" />
+                  <Button variant="cta" size="lg" className="text-base" onClick={onCreate} disabled={busy || !deckReady}>Buat room →</Button>
+                </div>
+
+                <div className="flex flex-col gap-4 rounded-[16px] border-2 border-da-line bg-da-inset p-5">
+                  <h3 className="font-display text-lg font-extrabold text-da-text">Gabung room</h3>
+                  <p className="font-body text-sm text-da-muted">Masukkan {CODE_LENGTH} karakter kode room dari temanmu.</p>
+                  {/* Kotak kode: satu input tersembunyi di atas kotak-kotak huruf */}
+                  <div className="relative flex gap-2" onClick={() => codeInput.current?.focus()}>
+                    {Array.from({ length: CODE_LENGTH }, (_, i) => {
+                      const char = code[i];
+                      const isCursor = i === Math.min(code.length, CODE_LENGTH - 1) && codeFocused;
+                      return (
+                        <span
+                          key={i}
+                          className="flex h-12 flex-1 items-center justify-center rounded-[10px] border-2 font-mono text-lg font-bold text-da-text"
+                          style={{ borderColor: isCursor ? COLORS.cyan : COLORS.line, background: COLORS.panel2 }}
+                        >
+                          {char || (isCursor ? '_' : '')}
+                        </span>
+                      );
+                    })}
+                    <input
+                      ref={codeInput}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, CODE_LENGTH))}
+                      onKeyDown={(e) => { if (e.key === 'Enter') onJoin(); }}
+                      onFocus={() => setCodeFocused(true)}
+                      onBlur={() => setCodeFocused(false)}
+                      className="absolute inset-0 opacity-0"
+                      aria-label="Kode room"
+                      autoComplete="off"
+                      inputMode="text"
+                    />
+                  </div>
+                  <Button variant="ghost" size="lg" className="text-base" onClick={onJoin} disabled={busy || !deckReady || code.length !== CODE_LENGTH}>Gabung</Button>
+                </div>
+              </div>
+            )}
+
+            {error && <p role="alert" className="rounded-[10px] border-2 border-da-pink px-3 py-2 font-body text-sm text-da-pink">{error}</p>}
+
+            <div className="flex flex-col gap-3">
+              <h3 className="font-display text-base font-extrabold text-da-text">Alur satu giliran</h3>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {STEPS.map(([num, color, text]) => (
+                  <div key={num} className="flex flex-col gap-1 rounded-[12px] border-3 border-da-ink bg-da-panel-2 p-3 shadow-pop-sm">
+                    <span className="font-mono text-xs font-bold" style={{ color }}>{num}</span>
+                    <span className="font-body text-sm font-bold leading-snug text-da-text">{text}</span>
+                  </div>
                 ))}
               </div>
             </div>
-
-            {/* Mode Bot */}
-            {mode === 'bot' && (
-              <div style={roomCard}>
-                <h3 style={headingStyle}>Lawan AI Bot</h3>
-
-                <p style={paragraphStyle}>
-                  Langsung mulai tanpa kode room.
-                  Hadapi AI Bot dan latih strategi permainanmu.
-                </p>
-
-                <button
-                  type="button"
-                  disabled={blocked}
-                  onClick={handleStartBot}
-                  style={buttonStyle(C.yellow, C.ink)}
-                >
-                  {busy ? 'MENGHUBUNGKAN...' : 'Mulai Latihan ➜'}
-                </button>
-
-                <div
-                  style={{
-                    color: C.muted,
-                    fontFamily: MONO,
-                    fontSize: 12,
-                  }}
-                >
-                  Deck dipakai: Main Deck · {activeDeck.length} kartu
-                  <br />
-                  Total ATK:{' '}
-                  <span style={{ color: C.yellow }}>
-                    {totalAtk}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Mode PvP */}
-            {mode === 'pvp' && (
-              <>
-                {!room ? (
-                  <div className="lobby-rooms">
-                    <div style={roomCard}>
-                      <h3 style={headingStyle}>Buat room</h3>
-
-                      <p style={paragraphStyle}>
-                        Kamu menjadi host. Buat kode room dan bagikan
-                        kepada temanmu.
-                      </p>
-
-                      <button
-                        type="button"
-                        disabled={blocked}
-                        onClick={handleCreate}
-                        style={buttonStyle(C.yellow, C.ink)}
-                      >
-                        {busy ? 'MEMBUAT ROOM...' : 'Buat Room ➜'}
-                      </button>
-                    </div>
-
-                    <form onSubmit={handleJoin} style={roomCard}>
-                      <h3 style={headingStyle}>Gabung room</h3>
-
-                      <p style={paragraphStyle}>
-                        Masukkan kode room dari temanmu.
-                      </p>
-
-                      <input
-                        value={joinCode}
-                        maxLength={CODE_LENGTH}
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="ARN7K2"
-                        onChange={(event) =>
-                          setJoinCode(
-                            event.target.value
-                              .toUpperCase()
-                              .replace(/[^A-Z0-9]/g, '')
-                              .slice(0, CODE_LENGTH)
-                          )
-                        }
-                        style={{
-                          width: '100%',
-                          padding: 14,
-                          background: C.card,
-                          border: `2px solid ${C.line}`,
-                          borderRadius: 10,
-                          color: C.text,
-                          fontFamily: MONO,
-                          fontSize: 20,
-                          letterSpacing: '0.2em',
-                          outline: 'none',
-                        }}
-                      />
-
-                      <button
-                        type="submit"
-                        disabled={joinBlocked}
-                        style={buttonStyle(C.card, C.text)}
-                      >
-                        {busy ? 'MENGGABUNGKAN...' : 'Gabung'}
-                      </button>
-                    </form>
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      ...roomCard,
-                      padding: 24,
-                    }}
-                  >
-                    <h3 style={headingStyle}>Menunggu lawan</h3>
-
-                    <p style={paragraphStyle}>
-                      Bagikan kode berikut kepada temanmu.
-                    </p>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 10,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          padding: 16,
-                          textAlign: 'center',
-                          background: C.card,
-                          border: `2px solid ${C.yellow}`,
-                          borderRadius: 10,
-                          color: C.yellow,
-                          fontFamily: MONO,
-                          fontSize: 28,
-                          fontWeight: 700,
-                          letterSpacing: '0.25em',
-                          overflowWrap: 'anywhere',
-                        }}
-                      >
-                        {room.code}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleCopy}
-                        style={buttonStyle(C.card, C.text)}
-                      >
-                        {copied ? 'Tersalin ✓' : 'Salin kode'}
-                      </button>
-                    </div>
-
-                    <div
-                      style={{
-                        height: 3,
-                        overflow: 'hidden',
-                        background: C.line,
-                      }}
-                    >
-                      <div
-                        className="lobby-scan"
-                        style={{
-                          height: '100%',
-                          width: '33%',
-                          background: C.yellow,
-                        }}
-                      />
-                    </div>
-
-                    <p style={{ margin: 0, fontSize: 16 }}>
-                      Menunggu lawan bergabung
-                      <span className="lobby-dot">
-                        <span>.</span>
-                        <span>.</span>
-                        <span>.</span>
-                      </span>
-                    </p>
-
-                    <p
-                      style={{
-                        ...paragraphStyle,
-                        fontFamily: MONO,
-                        fontSize: 12,
-                      }}
-                    >
-                      Status: {room.status} · cek setiap 2 detik
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={handleCancel}
-                      style={buttonStyle(C.red, C.text)}
-                    >
-                      Batalkan Room
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Pesan error */}
-            {error && (
-              <p
-                role="alert"
-                style={{
-                  color: C.red,
-                  background: `${C.red}12`,
-                  border: `1px solid ${C.red}`,
-                  borderRadius: 8,
-                  padding: 12,
-                  marginTop: 16,
-                  fontSize: 13,
-                }}
-              >
-                {error}
-              </p>
-            )}
-
-            {/* Informasi deck */}
-            <div
-              style={{
-                marginTop: 20,
-                fontFamily: MONO,
-                fontSize: 12,
-                color: C.muted,
-              }}
-            >
-              Deck: {activeDeck.length}/{DECK_SIZE} kartu · Total ATK:{' '}
-              <span style={{ color: C.yellow }}>{totalAtk}</span>
-            </div>
-
-            {/* Alur permainan */}
-            <h3
-              style={{
-                fontFamily: HEAD,
-                fontSize: 17,
-                margin: '28px 0 12px',
-              }}
-            >
-              Alur satu giliran
-            </h3>
-
-            <div className="lobby-steps">
-              {STEPS.map(([number, color, description]) => (
-                <div
-                  key={number}
-                  style={box({
-                    background: C.card,
-                    borderRadius: 12,
-                    padding: '12px 14px',
-                  })}
-                >
-                  <div
-                    style={{
-                      fontFamily: MONO,
-                      fontWeight: 700,
-                      fontSize: 13,
-                      color,
-                    }}
-                  >
-                    {number}
-                  </div>
-
-                  <div
-                    style={{
-                      fontWeight: 800,
-                      fontSize: 14,
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {description}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          </Panel>
         </div>
       </main>
-    </div>
+
+      {room && (
+        <WaitingRoom
+          room={room}
+          myId={myId}
+          busy={busy}
+          onCancel={onCancel}
+          onStart={() => goBattle(room.room_code, room.mode)}
+        />
+      )}
+    </ArenaBackground>
   );
 }

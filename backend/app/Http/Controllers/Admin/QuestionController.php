@@ -16,13 +16,16 @@ class QuestionController extends Controller
     {
         $request->validate([
             'category' => ['nullable', Rule::in(self::CATEGORIES)],
+            'search' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'between:1,100'],
         ]);
 
         return response()->json(
             Question::query()
                 ->when($request->category, fn ($q, $cat) => $q->where('category', $cat))
+                ->when($request->search, fn ($q, $search) => $q->where('question_text', 'like', "%{$search}%"))
                 ->orderBy('id')
-                ->paginate(50)
+                ->paginate((int) ($request->per_page ?? 50))
         );
     }
 

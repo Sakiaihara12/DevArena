@@ -1,285 +1,198 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Navbar from '../components/Navbar';
 import { useGame } from '../context/GameContext';
+import { ArenaBackground, Button, GameCard, MenuButton, Panel, Tag } from '../components/ui';
+import NavbarV2 from '../components/ui/NavbarV2';
+import { COLORS } from '../components/ui/theme';
 
-// ===== Design tokens (sesuai desain) =====
-const C = {
-  bg: '#0A0C13',
-  panel: '#12141E',
-  border: '#2A2E3E',
-  cyan: '#00F0FF',
-  yellow: '#FFF000',
-  gold: '#FFC400',
-  text: '#E8EAF2',
-  muted: '#8A90A6',
-  dim: '#5C6278',
-  red: '#FF4D7A',
-  green: '#4ADE80',
-};
+// Dashboard v2: ringkasan pemain, preview deck aktif, pilih mode, tombol BATTLE!
 
-const FONT_DISPLAY = "'Orbitron', sans-serif";
-const FONT_MONO = "'JetBrains Mono', 'IBM Plex Mono', monospace";
+const MODES = [
+  { key: 'bot', title: 'vs AI Bot', sub: 'latihan' },
+  { key: 'pvp', title: 'PvP 1v1', sub: 'lawan pemain' },
+  { key: 'ffa', title: 'Free-For-All', sub: '3–4 pemain', tag: 'BONUS' },
+  { key: 'team', title: 'Tim 2v2', sub: '2 lawan 2', tag: 'SEGERA', disabled: true },
+];
 
-const RARITY = {
-  5: { color: '#FFC400', glow: '0 0 18px rgba(255,196,0,0.35)' },
-  4: { color: '#A855F7', glow: 'none' },
-  3: { color: '#3B82F6', glow: 'none' },
-};
-
-const TYPE_BADGE = {
-  DMG: { color: '#FF4D7A' },
-  SHIELD: { color: '#38BDF8' },
-  HEAL: { color: '#4ADE80' },
-};
-
-const PITY_MAX = 50;
-
-// ===== Kartu deck (versi dashboard) =====
-// Outline mengikuti mouse: wrapper 2px berisi radial-gradient di posisi kursor,
-// kartu di dalamnya menutupi bagian tengah sehingga yang terlihat hanya "border".
-function DeckCard({ card }) {
-  const rarity = RARITY[card.rarity] || RARITY[3];
-  const type = (card.type || 'DMG').toUpperCase();
-  const badge = TYPE_BADGE[type] || TYPE_BADGE.DMG;
-  const value = card.value ?? card.power ?? card.atk ?? card.attack ?? 0;
-  const ref = React.useRef(null);
-  const [hover, setHover] = React.useState(false);
-
-  const handleMove = (e) => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty('--x', `${e.clientX - rect.left}px`);
-    el.style.setProperty('--y', `${e.clientY - rect.top}px`);
-  };
-
+function StatTile({ label, value, color = COLORS.text, children }) {
   return (
-    <div
-      ref={ref}
-      onMouseMove={handleMove}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      className="relative w-full min-w-0 p-[2px] transition-shadow duration-300"
-      style={{
-        background: `${rarity.color}33`, // outline redup saat diam
-        boxShadow: hover ? `0 0 22px ${rarity.color}40` : 'none',
-      }}
-    >
-      {/* Spotlight border yang mengikuti kursor */}
-      <div
-        className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-        style={{
-          opacity: hover ? 1 : 0,
-          background: `radial-gradient(160px circle at var(--x, 50%) var(--y, 50%), ${rarity.color}, transparent 70%)`,
-        }}
-      />
-      {/* Glow lembut di dalam kartu */}
-      <div
-        className="pointer-events-none absolute inset-[2px] z-20 transition-opacity duration-300"
-        style={{
-          opacity: hover ? 1 : 0,
-          background: `radial-gradient(220px circle at var(--x, 50%) var(--y, 50%), ${rarity.color}14, transparent 60%)`,
-        }}
-      />
-
-    <div className="relative z-10 p-3 flex flex-col h-full" style={{ background: '#0E1019' }}>
-      <div className="flex items-center justify-between text-[11px]" style={{ fontFamily: FONT_MONO }}>
-        <span style={{ color: rarity.color, letterSpacing: '1px' }}>{'★'.repeat(card.rarity || 3)}</span>
-        <span style={{ color: C.muted }}>Lv.{card.level ?? 1}</span>
-      </div>
-
-      <div
-        className="mt-2 h-[90px] flex items-center justify-center text-2xl font-bold"
-        style={{ background: '#08090F', color: rarity.color, fontFamily: FONT_MONO }}
-      >
-        {card.icon || '</>'}
-      </div>
-
-      <p className="mt-2 text-[13px] font-semibold truncate" style={{ color: C.text }}>
-        {card.name}
-      </p>
-
-      <div className="mt-1 flex items-center justify-between">
-        <span className="text-base" style={{ fontFamily: FONT_MONO, color: C.text }}>{value}</span>
-        <span
-          className="text-[8px] px-1.5 py-[1px] tracking-wider"
-          style={{ border: `1px solid ${badge.color}`, color: badge.color, fontFamily: FONT_MONO }}
-        >
-          {type}
-        </span>
-      </div>
+    <div className="flex min-w-[96px] flex-col gap-0.5 rounded-[12px] border-3 border-da-ink bg-da-panel px-3.5 py-2.5 shadow-pop-sm">
+      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-da-dim">{label}</span>
+      <span className="font-display text-xl font-extrabold leading-6" style={{ color }}>{value}</span>
+      {children}
     </div>
-    </div>
-  );
-}
-
-// ===== Kotak statistik kecil di kanan atas =====
-function StatBox({ label, value, color = C.text }) {
-  return (
-    <div
-      className="px-4 py-3 min-w-0 transition-colors duration-200 hover:border-[#3A4058]"
-      style={{ background: C.panel, border: `1px solid ${C.border}` }}
-    >
-      <p className="text-[10px] tracking-[0.15em] uppercase" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-        {label}
-      </p>
-      <p className="mt-1 text-xl" style={{ color, fontFamily: FONT_MONO }}>{value}</p>
-    </div>
-  );
-}
-
-// ===== Tile aksi besar (Battle / Gacha / Deck) =====
-function ActionTile({ index, label, title, subtitle, bg, fg, sub, border, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className="text-left h-[184px] p-6 flex flex-col justify-between cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(0,240,255,0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00F0FF]"
-      style={{ background: bg, color: fg, border: border ? `1px solid ${border}` : 'none' }}
-    >
-      <span className="text-[11px] tracking-[0.15em] uppercase" style={{ fontFamily: FONT_MONO, opacity: 0.85 }}>
-        {index} / {label}
-      </span>
-      <div>
-        <h3 className="text-[28px] font-bold uppercase tracking-wide leading-none" style={{ fontFamily: FONT_DISPLAY }}>
-          {title}
-        </h3>
-        <p className="mt-2 text-sm" style={{ color: sub }}>{subtitle}</p>
-      </div>
-    </button>
   );
 }
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const game = useGame();
-  const { user = {}, inventory = [], activeDeck = [] } = game;
-  const matchHistory = game.history || game.matchHistory || [];
+  const { user, activeDeck = [], apiRequest, startBot, refreshDecks, refreshUser } = useGame();
+  const [profile, setProfile] = useState(null);
+  const [mode, setMode] = useState('bot');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  const pity = user.pity ?? 0;
-  const pullsLeft = Math.max(PITY_MAX - pity, 0);
-  const totalAtk = activeDeck.reduce((sum, c) => sum + (c.value ?? c.power ?? c.atk ?? c.attack ?? 0), 0);
-  const recentMatches = matchHistory.slice(0, 3);
+  useEffect(() => {
+    apiRequest('/profile').then((p) => setProfile(p?.data ?? null)).catch(() => {});
+    refreshUser?.().catch(() => {});
+    refreshDecks?.().catch(() => {});
+  }, [apiRequest, refreshUser, refreshDecks]);
+
+  const stats = profile?.stats;
+  const deckSize = profile?.active_deck?.card_count ?? activeDeck.length;
+  const deckReady = deckSize === 15;
+  const pity = profile?.gacha;
+  const current = profile?.current_match;
+  const name = user?.name || user?.username || 'Player';
+
+  // Preview 5 kartu terkuat di deck aktif
+  const preview = useMemo(
+    () => [...activeDeck].sort((a, b) => (b.rarity - a.rarity) || (b.attack - a.attack)).slice(0, 5),
+    [activeDeck],
+  );
+
+  const startBattle = async () => {
+    setError('');
+    if (!deckReady) { navigate('/deck'); return; }
+    if (mode !== 'bot') { navigate('/lobby', { state: { mode } }); return; }
+    setBusy(true);
+    try {
+      const res = await startBot();
+      const code = res?.room_code || res?.code;
+      navigate('/battle', { state: { mode: 'bot', roomCode: code } });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  const modeLabel = MODES.find((m) => m.key === mode)?.title;
 
   return (
-    <div className="min-h-screen flex flex-col text-white" style={{ background: C.bg }}>
-      <Navbar />
-
-      <main className="flex-1 w-full max-w-[1240px] mx-auto px-6 lg:px-8 py-8 flex flex-col justify-center gap-7">
-        {/* ===== Header ===== */}
-        <section className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
+    <ArenaBackground>
+      <NavbarV2 />
+      <main className="mx-auto flex max-w-[1440px] flex-col gap-8 px-4 py-8 lg:px-20 lg:py-10">
+        {/* ===== Sapaan + statistik ===== */}
+        <section className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="text-xs tracking-[0.2em] uppercase" style={{ color: C.cyan, fontFamily: FONT_MONO }}>
-              // Welcome back
-            </p>
-            <h1 className="mt-1 text-4xl md:text-[40px] font-bold uppercase" style={{ fontFamily: FONT_DISPLAY, color: C.text }}>
-              {user.username || user.name || 'Player'}
+            <p className="font-mono text-sm text-da-cyan">// welcome back</p>
+            <h1 className="flex flex-wrap items-center gap-3 font-display text-4xl font-extrabold text-da-text sm:text-[40px]">
+              Halo, {name}!
+              {stats && <span className="-rotate-3"><Tag color={COLORS.yellow} outlined className="text-xs">WR {stats.win_rate}%</Tag></span>}
             </h1>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:min-w-[460px]">
-            <StatBox label="Match" value={user.matches ?? 0} />
-            <StatBox label="Menang" value={user.wins ?? 0} color={C.cyan} />
-            <StatBox label="Koleksi" value={`${inventory.length} kartu`} />
-            <StatBox label="Pity" value={`${pity}/${PITY_MAX}`} color={C.gold} />
+          <div className="flex flex-wrap gap-3">
+            <StatTile label="Match" value={stats?.matches_played ?? '–'} />
+            <StatTile label="Menang" value={stats?.wins ?? '–'} color={COLORS.green} />
+            <StatTile label="Koleksi" value={profile ? `${profile.collection.cards_owned} kartu` : '–'} />
+            <StatTile label="Pity" value={pity ? `${pity.pity_counter}/${pity.pity_limit}` : '–'} color={COLORS.yellow}>
+              {pity && (
+                <div className="mt-1 h-1.5 w-[86px] overflow-hidden rounded-full bg-da-inset">
+                  <div className="h-full rounded-full bg-da-yellow" style={{ width: `${(pity.pity_counter / pity.pity_limit) * 100}%` }} />
+                </div>
+              )}
+            </StatTile>
           </div>
         </section>
 
-        {/* ===== Action tiles ===== */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-[18px]">
-          <ActionTile
-            index="01" label="Battle" title="Masuk Arena"
-            subtitle="Latihan vs AI Bot atau PvP 1 vs 1"
-            bg={C.cyan} fg="#05070E" sub="#05070E"
-            onClick={() => navigate('/lobby')}
-          />
-          <ActionTile
-            index="02" label="Gacha" title="Summon Kartu"
-            subtitle={`${pullsLeft} pull lagi menuju jaminan 5★`}
-            bg={C.yellow} fg="#05070E" sub="#05070E"
-            onClick={() => navigate('/gacha')}
-          />
-          <ActionTile
-            index="03" label="Deck" title="Deck Builder"
-            subtitle="Atur 5 kartu aktif sebelum bertanding"
-            bg={C.panel} fg={C.text} sub={C.muted} border={C.border}
-            onClick={() => navigate('/deck')}
-          />
-        </section>
+        {/* ===== Masih ada match berjalan ===== */}
+        {current && (
+          <div className="da-pop-in flex flex-wrap items-center justify-between gap-3 rounded-[16px] border-3 border-da-ink bg-da-cyan px-5 py-3 text-da-ink shadow-pop">
+            <span className="font-display text-lg font-extrabold">
+              {current.status === 'waiting' ? `Room ${current.room_code} masih menunggu lawan` : `Kamu masih di match ${current.room_code}!`}
+            </span>
+            <Button
+              variant="cta"
+              size="sm"
+              onClick={() => (current.status === 'waiting'
+                ? navigate('/lobby', { state: { resumeRoom: current.room_code } })
+                : navigate('/battle', { state: { roomCode: current.room_code, mode: current.mode } }))}
+            >
+              {current.status === 'waiting' ? 'Buka room →' : 'Lanjutkan →'}
+            </Button>
+          </div>
+        )}
 
-        {/* ===== Deck aktif + Match terakhir ===== */}
-        <section className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-[18px] items-stretch">
-          {/* Deck aktif */}
-          <div className="p-6 flex flex-col" style={{ background: C.panel, border: `1px solid ${C.border}` }}>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm tracking-[0.15em] uppercase" style={{ fontFamily: FONT_DISPLAY, color: C.muted }}>
-                Deck Aktif — {activeDeck.name || 'Main Deck'}
-              </h2>
-              <p className="text-xs" style={{ fontFamily: FONT_MONO, color: C.text }}>
-                TOTAL ATK <span style={{ color: C.yellow }}>{totalAtk}</span>
-                <span style={{ color: C.dim }}> · </span>
-                <button onClick={() => navigate('/deck')} className="cursor-pointer hover:underline" style={{ color: C.cyan }}>
-                  Ubah deck
-                </button>
-              </p>
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_300px]">
+          {/* ===== Deck + mode + BATTLE ===== */}
+          <Panel className="flex flex-col gap-6 rounded-[22px] p-5 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <h2 className="font-display text-2xl font-extrabold text-da-text">{profile?.active_deck?.name || 'Main Deck'}</h2>
+                <Tag color={deckReady ? COLORS.green : COLORS.pink} outlined>{deckSize}/15 kartu</Tag>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => navigate('/deck')}>Ganti deck ⇄</Button>
             </div>
 
-            <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 content-center">
-              {activeDeck.map((card) => (
-                <DeckCard key={card.id} card={card} />
-              ))}
-              {activeDeck.length === 0 && (
-                <p className="col-span-full text-sm py-10 text-center" style={{ color: C.muted }}>Belum ada kartu di deck.</p>
+            <div className="flex min-h-[250px] items-center justify-center overflow-x-auto px-2 pb-10 pt-6">
+              {preview.length === 0 ? (
+                <p className="font-body text-da-muted">Deck masih kosong. Susun dulu di Deck Builder.</p>
+              ) : (
+                preview.map((card, i) => {
+                  const offset = i - (preview.length - 1) / 2;
+                  return (
+                    <div
+                      key={card.id ?? card.inventory_id}
+                      className="shrink-0 transition-transform hover:z-10 hover:-translate-y-2"
+                      style={{ transform: `rotate(${offset * 4}deg) translateY(${Math.abs(offset) * 8}px)`, margin: '0 4px' }}
+                    >
+                      <GameCard card={card} size="xs" style={{ fontSize: 9.5 }} />
+                    </div>
+                  );
+                })
               )}
             </div>
-          </div>
 
-          {/* Match terakhir */}
-          <div className="p-6 flex flex-col" style={{ background: C.panel, border: `1px solid ${C.border}` }}>
-            <div className="flex items-center justify-between pb-4" style={{ borderBottom: `1px solid ${C.border}` }}>
-              <h2 className="text-sm tracking-[0.15em] uppercase" style={{ fontFamily: FONT_DISPLAY, color: C.muted }}>
-                Match Terakhir
-              </h2>
-              <button onClick={() => navigate('/history')} className="text-sm cursor-pointer hover:underline" style={{ color: C.cyan }}>
-                Semua riwayat
-              </button>
+            <div className="grid grid-cols-2 gap-1.5 rounded-[14px] border-2 border-da-line bg-da-inset p-1.5 md:grid-cols-4" role="radiogroup" aria-label="Mode pertandingan">
+              {MODES.map((m) => {
+                const active = mode === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={m.disabled}
+                    onClick={() => setMode(m.key)}
+                    className={[
+                      'flex cursor-pointer flex-col items-center gap-0.5 rounded-[10px] px-2 py-2.5 transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+                      active ? 'bg-da-cyan text-da-ink' : 'text-da-text hover:bg-da-panel',
+                    ].join(' ')}
+                  >
+                    <span className="flex items-center gap-1.5 font-display text-[15px] font-extrabold">
+                      {m.title}
+                      {m.tag && <Tag color={m.disabled ? COLORS.line : '#a855f7'} textColor={m.disabled ? COLORS.muted : COLORS.ink} className="text-[8px]">{m.tag}</Tag>}
+                    </span>
+                    <span className={`font-mono text-[11px] ${active ? 'text-da-ink/70' : 'text-da-dim'}`}>{m.sub}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {recentMatches.length === 0 && (
-              <p className="flex-1 flex items-center justify-center text-sm py-6" style={{ color: C.muted }}>Belum ada match.</p>
-            )}
+            {error && <p role="alert" className="text-sm text-da-pink">{error}</p>}
 
-            {recentMatches.map((m, i) => {
-              const win = m.won === true || String(m.result || '').toLowerCase() === 'win';
-              const badgeColor = win ? C.cyan : C.red;
-              return (
-                <button
-                  key={m.id ?? i}
-                  onClick={() => navigate('/history')}
-                  className="w-full text-left flex items-center gap-3 py-4 px-2 -mx-2 cursor-pointer transition-colors hover:bg-white/[0.03]"
-                  style={{ borderBottom: i < recentMatches.length - 1 ? `1px solid ${C.border}` : 'none' }}
-                >
-                  <span
-                    className="w-[74px] text-center text-[10px] py-1 tracking-[0.15em]"
-                    style={{ border: `1px solid ${badgeColor}`, color: badgeColor, fontFamily: FONT_MONO }}
-                  >
-                    {win ? 'MENANG' : 'KALAH'}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold truncate" style={{ color: C.text }}>vs {m.opponent}</p>
-                    <p className="text-[11px] uppercase" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-                      {m.mode || '—'} · <span className="normal-case">{m.date || 'Hari ini'}</span>
-                    </p>
-                  </div>
-                  <span className="text-sm" style={{ color: C.yellow, fontFamily: FONT_MONO }}>
-                    +{typeof m.reward === 'number' ? m.reward : parseInt(String(m.reward ?? 0).replace(/[^\d]/g, ''), 10) || 0} G
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+            <button
+              type="button"
+              onClick={startBattle}
+              disabled={busy}
+              className="flex min-h-[84px] cursor-pointer items-center justify-center gap-5 rounded-[18px] border-3 border-da-ink bg-da-yellow px-6 text-[#1a1300] shadow-[0_8px_0_0_#0a0c1a] transition-transform hover:brightness-105 active:translate-y-[5px] active:shadow-[0_3px_0_0_#0a0c1a] disabled:opacity-60"
+            >
+              <span className="font-display text-4xl font-extrabold">{busy ? 'MEMUAT...' : deckReady ? 'BATTLE!' : 'SUSUN DECK'}</span>
+              <span className="hidden text-left font-mono text-xs font-bold sm:block">
+                mode: {modeLabel}<br />deck: {profile?.active_deck?.name || 'Main Deck'}
+              </span>
+            </button>
+          </Panel>
+
+          {/* ===== Menu kanan ===== */}
+          <nav className="flex flex-col gap-4" aria-label="Menu cepat">
+            <MenuButton icon="rand()" title="Gacha" subtitle={pity ? `Pity ${pity.pity_counter}/${pity.pity_limit} · ${pity.pulls_until_pity} lagi` : 'Tarik kartu baru'} onClick={() => navigate('/gacha')} />
+            <MenuButton icon="[15]" iconColor="#a855f7" title="Deck Builder" subtitle="Susun 15 kartu" onClick={() => navigate('/deck')} />
+            <MenuButton icon="ls" iconColor="#3b82f6" title="Inventory" subtitle={profile ? `${profile.collection.cards_owned} kartu · upgrade` : 'Koleksi & upgrade'} onClick={() => navigate('/inventory')} />
+            <MenuButton icon="log" iconColor={COLORS.green} title="Riwayat" subtitle={stats ? `${stats.matches_played} match · ${stats.wins} menang` : 'Hasil pertandingan'} onClick={() => navigate('/history')} />
+          </nav>
+        </div>
       </main>
-    </div>
+    </ArenaBackground>
   );
 }
