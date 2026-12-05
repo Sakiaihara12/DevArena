@@ -9,6 +9,7 @@ use App\Http\Controllers\DeckCardController;
 use App\Http\Controllers\DeckController;
 use App\Http\Controllers\GachaController;
 use App\Http\Controllers\MatchController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuestionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInventoryController;
@@ -26,6 +27,7 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
         return $request->user();
     });
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/profile', [ProfileController::class, 'show']);
 
     Route::get('/users', [UserController::class, 'index']);
 

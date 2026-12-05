@@ -258,8 +258,22 @@ class MatchController extends Controller
 
         $matches->getCollection()->transform(function (GameMatch $match) use ($userId) {
             $data = $this->present($match);
-            $me = collect($data['players'])->firstWhere('user_id', $userId);
+            $players = collect($data['players']);
+            $me = $players->firstWhere('user_id', $userId);
+
+            // Hadiah diambil dari catatan "match_finished" di battle_log
+            $finished = collect($match->battle_log ?? [])->firstWhere('event', 'match_finished');
+
+            // Lawan: semua pemain lain (di match tim: hanya anggota tim lawan)
+            $opponents = $players->filter(fn (array $player) => $player['user_id'] !== $userId
+                && (! $match->is_team_match || $player['team_group'] !== ($me['team_group'] ?? null)));
+
             $data['is_winner'] = (bool) ($me['is_winner'] ?? false);
+            $data['placement'] = $me['placement'] ?? null;
+            $data['reward'] = (int) ($finished['rewards'][$userId] ?? 0);
+            $data['opponents'] = $opponents->pluck('name')->values()->all();
+            $data['turns'] = $match->turn_number;
+            $data['finished_at'] = $match->updated_at;
 
             return $data;
         });
