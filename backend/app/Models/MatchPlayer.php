@@ -31,6 +31,7 @@ class MatchPlayer extends Model
         'pending_question_id',
         'pending_inventory_id',
         'pending_target_user_id',
+        'pending_option_order',
     ];
 
     protected function casts(): array

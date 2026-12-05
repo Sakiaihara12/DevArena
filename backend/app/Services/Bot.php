@@ -78,7 +78,9 @@ class Bot
             BattleEngine::playCard($match, $bot->user_id, $card['inventory_id'], null);
 
             $bot->refresh();
-            $correct = DB::table('questions')->where('id', $bot->pending_question_id)->value('correct_answer');
+            // Huruf jawaban benar yang tampil (urutan pilihan sudah diacak)
+            $original = DB::table('questions')->where('id', $bot->pending_question_id)->value('correct_answer');
+            $correct = chr(65 + strpos($bot->pending_option_order ?? 'ABCD', $original));
             $answersCorrectly = random_int(1, 100) <= config('game.bot_correct_chance');
 
             $answer = $answersCorrectly
