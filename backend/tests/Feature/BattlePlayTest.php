@@ -178,11 +178,13 @@ class BattlePlayTest extends TestCase
         return $this->postJson("/api/matches/{$roomCode}/play", ['inventory_id' => $card]);
     }
 
+    /** Huruf jawaban benar sesuai urutan pilihan yang tampil di layar pemain. */
     private function correctAnswerFor(User $player): string
     {
-        $questionId = DB::table('match_players')->where('user_id', $player->id)->value('pending_question_id');
+        $pending = DB::table('match_players')->where('user_id', $player->id)->first();
+        $original = DB::table('questions')->where('id', $pending->pending_question_id)->value('correct_answer');
 
-        return DB::table('questions')->where('id', $questionId)->value('correct_answer');
+        return chr(65 + strpos($pending->pending_option_order, $original));
     }
 
     private function wrongAnswerFor(User $player): string

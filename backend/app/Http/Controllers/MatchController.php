@@ -496,7 +496,7 @@ class MatchController extends Controller
                 'pending' => $me->pending_question_id ? [
                     'inventory_id' => $me->pending_inventory_id,
                     'target_user_id' => $me->pending_target_user_id,
-                    'question' => Question::query()->find($me->pending_question_id)?->toQuizArray(),
+                    'question' => Question::query()->find($me->pending_question_id)?->toQuizArray($me->pending_option_order ?? 'ABCD'),
                 ] : null,
             ];
         }
