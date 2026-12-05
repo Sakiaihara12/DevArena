@@ -236,7 +236,7 @@ class BattleEngine
             'target_shield' => $target->shield,
         ];
 
-        self::log($match, ['event' => 'card_resolved', 'user_id' => $userId] + $result);
+        self::log($match, ['event' => 'card_resolved', 'user_id' => $userId, 'inventory_id' => $card['inventory_id']] + $result);
 
         $result['target_eliminated'] = false;
 
