@@ -13,6 +13,7 @@ export default function Navbar() {
     { to: '/deck', label: 'DECK' },
     { to: '/lobby', label: 'ARENA LOBBY' },
     { to: '/history', label: 'RIWAYAT' },
+    { to: '/leaderboard', label: 'LEADERBOARD' },
   ];
 
   return (
