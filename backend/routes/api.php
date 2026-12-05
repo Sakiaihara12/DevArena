@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\CardController as AdminCardController;
+use App\Http\Controllers\Admin\SummaryController as AdminSummaryController;
 use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CardController;
@@ -76,6 +77,7 @@ Route::middleware(['auth:admin,sanctum', 'admin'])->prefix('admin')->name('admin
     Route::get('/me', [AdminAuthController::class, 'me']);
     Route::post('/logout', [AdminAuthController::class, 'logout']);
 
+    Route::get('/summary', [AdminSummaryController::class, 'index']);
     Route::apiResource('cards', AdminCardController::class);
     Route::apiResource('questions', AdminQuestionController::class);
 

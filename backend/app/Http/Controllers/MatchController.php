@@ -246,34 +246,58 @@ class MatchController extends Controller
     /**
      * Riwayat match yang sudah selesai milik pemain yang login.
      */
+    /**
+     * Riwayat match yang sudah selesai, terbaru dulu, 20 per halaman (?page=2 untuk berikutnya).
+     * Filter opsional ?kind=bot|pvp|ffa|team. Setiap match berisi statistik pemain:
+     * trivia benar/total, total damage, kartu dimainkan, dan HP tersisa.
+     */
     public function history(Request $request): JsonResponse
     {
         $userId = $request->user()->id;
+        $kind = $request->query('kind');
 
         $matches = GameMatch::query()
             ->where('status', GameMatch::STATUS_FINISHED)
             ->whereHas('players', fn ($query) => $query->where('user_id', $userId))
+            ->when($kind === 'bot', fn ($query) => $query->where('mode', 'bot'))
+            ->when($kind === 'pvp', fn ($query) => $query->where('mode', 'pvp')->where('max_players', 2))
+            ->when($kind === 'ffa', fn ($query) => $query->where('max_players', '>', 2)->where('is_team_match', false))
+            ->when($kind === 'team', fn ($query) => $query->where('is_team_match', true))
             ->orderByDesc('updated_at')
             ->paginate(20);
 
         $matches->getCollection()->transform(function (GameMatch $match) use ($userId) {
             $data = $this->present($match);
+            unset($data['log'], $data['last_action'], $data['turn_order']);
+
             $players = collect($data['players']);
             $me = $players->firstWhere('user_id', $userId);
+            $log = collect($match->battle_log ?? []);
 
             // Hadiah diambil dari catatan "match_finished" di battle_log
-            $finished = collect($match->battle_log ?? [])->firstWhere('event', 'match_finished');
+            $finished = $log->firstWhere('event', 'match_finished');
 
             // Lawan: semua pemain lain (di match tim: hanya anggota tim lawan)
             $opponents = $players->filter(fn (array $player) => $player['user_id'] !== $userId
                 && (! $match->is_team_match || $player['team_group'] !== ($me['team_group'] ?? null)));
 
+            // Statistik dari kartu yang dimainkan pemain ini
+            $myCards = $log->where('event', 'card_resolved')->where('user_id', $userId);
+
+            $data['kind'] = $this->matchKind($match);
             $data['is_winner'] = (bool) ($me['is_winner'] ?? false);
             $data['placement'] = $me['placement'] ?? null;
             $data['reward'] = (int) ($finished['rewards'][$userId] ?? 0);
             $data['opponents'] = $opponents->pluck('name')->values()->all();
             $data['turns'] = $match->turn_number;
             $data['finished_at'] = $match->updated_at;
+            $data['stats'] = [
+                'trivia_correct' => $myCards->filter(fn (array $entry) => ! empty($entry['correct']))->count(),
+                'trivia_total' => $myCards->count(),
+                'cards_played' => $myCards->count(),
+                'damage' => (int) $myCards->where('effect_type', 'damage')->sum('value'),
+                'hp_left' => (int) ($me['hp'] ?? 0),
+            ];
 
             return $data;
         });
@@ -281,9 +305,20 @@ class MatchController extends Controller
         return response()->json($matches);
     }
 
-    /**
-     * Battle: memainkan kartu dari tangan. Balasannya berisi soal trivia untuk kartu itu.
-     */
+    /** bot = lawan AI, pvp = 1v1, ffa = 3–4 pemain bebas, team = 2v2 */
+    private function matchKind(GameMatch $match): string
+    {
+        if ($match->mode === 'bot') {
+            return 'bot';
+        }
+
+        if ($match->is_team_match) {
+            return 'team';
+        }
+
+        return $match->max_players > 2 ? 'ffa' : 'pvp';
+    }
+
     public function play(Request $request, string $roomCode): JsonResponse
     {
         $validated = $request->validate([

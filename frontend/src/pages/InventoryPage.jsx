@@ -1,317 +1,210 @@
-import React, { useMemo, useRef, useState } from 'react';
-import Navbar from '../components/Navbar';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../context/GameContext';
+import { ArenaBackground, Button, Chip, GameCard, Panel, Tag } from '../components/ui';
+import NavbarV2 from '../components/ui/NavbarV2';
+import { COLORS, RARITY, effectInfo } from '../components/ui/theme';
 
-// ===== Design tokens (sama dengan Dashboard & Gacha) =====
-const C = {
-  bg: '#0A0C13',
-  panel: '#12141E',
-  border: '#2A2E3E',
-  cyan: '#00F0FF',
-  yellow: '#FFF000',
-  gold: '#FFC400',
-  text: '#E8EAF2',
-  muted: '#8A90A6',
-  dim: '#5C6278',
-};
-const FONT_DISPLAY = "'Orbitron', sans-serif";
-const FONT_MONO = "'JetBrains Mono', 'IBM Plex Mono', monospace";
+// Inventory & Upgrade v2: grid koleksi + panel detail/upgrade kartu yang dipilih.
 
-const RARITY = {
-  5: { color: '#FFC400' },
-  4: { color: '#A855F7' },
-  3: { color: '#3B82F6' },
-};
-const TYPE_INFO = {
-  DMG: { color: '#FF4D7A', label: 'DAMAGE', desc: 'Menyerang langsung ke HP lawan.' },
-  SHIELD: { color: '#38BDF8', label: 'SHIELD', desc: 'Menahan damage yang masuk ke HP kamu.' },
-  HEAL: { color: '#4ADE80', label: 'HEAL', desc: 'Memulihkan HP kamu.' },
+const SORTS = {
+  rarity: { label: 'rarity', fn: (a, b) => (b.rarity - a.rarity) || (b.attack - a.attack) },
+  level: { label: 'level', fn: (a, b) => (b.level - a.level) || (b.rarity - a.rarity) },
+  attack: { label: 'attack', fn: (a, b) => b.attack - a.attack },
+  name: { label: 'nama', fn: (a, b) => a.name.localeCompare(b.name) },
 };
 
-// Samakan dengan logika upgradeCard di GameContext
-const UPGRADE_GOLD = 200;
-const UPGRADE_DUP = 1;
-const UPGRADE_MULT = 1.15; // +15% ATK
-
-const FILTERS = [
-  { key: 'all', label: 'SEMUA' },
-  { key: 5, label: '5★' },
-  { key: 4, label: '4★' },
-  { key: 3, label: '3★' },
-];
-
-const getValue = (c) => c.value ?? c.power ?? c.atk ?? c.attack ?? 0;
-const getType = (c) => (c.type || 'DMG').toUpperCase();
-const getDupes = (c) => c.duplicates ?? c.dupes ?? c.dupCount ?? 0;
-
-// ===== Isi kartu (dipakai di grid & preview) =====
-function CardFace({ card, small = false }) {
-  const r = RARITY[card.rarity] || RARITY[3];
-  const type = getType(card);
-  const t = TYPE_INFO[type] || TYPE_INFO.DMG;
-
+function StatRow({ label, from, to }) {
   return (
-    <div className={`flex flex-col h-full ${small ? 'p-2' : 'p-3'}`} style={{ background: '#0E1019' }}>
-      <div className="flex items-center justify-between" style={{ fontFamily: FONT_MONO }}>
-        <span className={small ? 'text-[8px]' : 'text-[11px]'} style={{ color: r.color }}>
-          {'★'.repeat(card.rarity || 3)}
-        </span>
-        <span className={small ? 'text-[8px]' : 'text-[11px]'} style={{ color: C.muted }}>Lv.{card.level ?? 1}</span>
-      </div>
-      <div
-        className={`mt-2 flex items-center justify-center font-bold ${small ? 'h-[66px] text-lg' : 'h-[110px] text-2xl'}`}
-        style={{ background: '#08090F', color: r.color, fontFamily: FONT_MONO }}
-      >
-        {card.icon || '</>'}
-      </div>
-      <p className={`mt-2 font-semibold truncate ${small ? 'text-[10px]' : 'text-[13px]'}`} style={{ color: C.text }}>
-        {card.name}
-      </p>
-      <div className="mt-1 flex items-center justify-between">
-        <span className={small ? 'text-xs' : 'text-base'} style={{ fontFamily: FONT_MONO, color: C.text }}>
-          {getValue(card)}
-        </span>
-        <span
-          className="text-[8px] px-1.5 py-[1px] tracking-wider"
-          style={{ border: `1px solid ${t.color}`, color: t.color, fontFamily: FONT_MONO }}
-        >
-          {type}
-        </span>
-      </div>
+    <div className="flex items-center justify-between font-body text-sm">
+      <span className="text-da-muted">{label}</span>
+      <span className="font-mono font-bold text-da-text">
+        {from}
+        {to !== undefined && to !== from && <span className="text-da-green"> → {to}</span>}
+        {to !== undefined && to === from && <span className="text-da-faint"> → {to}</span>}
+      </span>
     </div>
   );
 }
 
-// ===== Kartu grid: outline ikut mouse + ring cyan saat dipilih =====
-function InventoryCard({ card, selected, onClick }) {
-  const r = RARITY[card.rarity] || RARITY[3];
-  const ref = useRef(null);
-  const [hover, setHover] = useState(false);
+function UpgradePanel({ card, gold, onUpgrade, busy, message }) {
+  if (!card) {
+    return (
+      <Panel className="flex flex-col items-center justify-center gap-2 rounded-[22px] p-8 text-center lg:min-h-[640px]">
+        <p className="font-display text-xl font-extrabold">Pilih kartu</p>
+        <p className="font-body text-sm text-da-muted">Klik kartu di koleksi untuk melihat detail dan upgrade.</p>
+      </Panel>
+    );
+  }
 
-  const handleMove = (e) => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty('--x', `${e.clientX - rect.left}px`);
-    el.style.setProperty('--y', `${e.clientY - rect.top}px`);
-  };
+  const next = card.next_upgrade;
+  const color = RARITY[card.rarity]?.color || COLORS.cyan;
+  const enoughGold = next ? gold >= next.gold_cost : false;
+  const enoughDup = next ? card.duplicates >= next.duplicates_needed : false;
 
   return (
-    <button
-      onClick={onClick}
-      className="w-full p-[5px] cursor-pointer text-left transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none"
-      style={{ outline: selected ? `2px solid ${C.cyan}` : '2px solid transparent', outlineOffset: '-2px' }}
-    >
+    <Panel className="flex flex-col gap-4 rounded-[22px] p-5 sm:p-6">
+      <div className="flex items-center justify-between">
+        <h2 className="font-display text-xl font-extrabold">Detail & Upgrade</h2>
+        <span className="font-mono text-[11px] text-da-cyan">dipilih</span>
+      </div>
+
       <div
-        ref={ref}
-        onMouseMove={handleMove}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        className="relative w-full p-[2px] transition-shadow duration-300"
-        style={{
-          background: hover || selected ? `${r.color}66` : `${r.color}33`,
-          boxShadow: hover || selected ? `0 0 20px ${r.color}40` : 'none',
-        }}
+        className="flex h-[230px] items-center justify-center overflow-hidden rounded-[16px] border-2 border-da-line"
+        style={{ background: `radial-gradient(circle at 50% 50%, ${color}40, ${COLORS.inset} 65%)` }}
       >
-        <div
-          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-          style={{
-            opacity: hover ? 1 : 0,
-            background: `radial-gradient(160px circle at var(--x, 50%) var(--y, 50%), ${r.color}, transparent 70%)`,
-          }}
-        />
-        <div className="relative z-10">
-          <CardFace card={card} />
+        <div className="da-pop-in" key={`${card.id}-${card.level}`}>
+          <GameCard card={card} size="xs" style={{ fontSize: 9.5 }} />
         </div>
       </div>
-    </button>
-  );
-}
 
-// ===== Kotak stat level / attack =====
-function StatDelta({ label, from, to }) {
-  return (
-    <div className="flex-1 px-3 py-3" style={{ border: `1px solid ${C.border}` }}>
-      <p className="text-[10px] tracking-[0.15em]" style={{ color: C.muted, fontFamily: FONT_MONO }}>{label}</p>
-      <p className="mt-1 text-xl" style={{ fontFamily: FONT_MONO, color: C.text }}>
-        {from} <span className="text-sm" style={{ color: C.muted }}>→</span> <span style={{ color: C.cyan }}>{to}</span>
-      </p>
-    </div>
+      <div>
+        <h3 className="flex items-center gap-2 font-display text-2xl font-extrabold">
+          {card.name}
+          <Tag color={color} outlined className="text-[10px]">{card.rarity}★</Tag>
+        </h3>
+        <p className="font-body text-sm text-da-muted">{card.description || `Kartu ${effectInfo(card.effect_type).label.toLowerCase()}.`}</p>
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-[14px] border-2 border-da-line bg-da-inset px-4 py-3">
+        <StatRow label="Level" from={card.level} to={next?.level} />
+        <StatRow label={effectInfo(card.effect_type).label} from={card.attack} to={next?.attack} />
+        <StatRow label="Biaya RAM" from={card.cost} to={next ? card.cost : undefined} />
+      </div>
+
+      {next ? (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-[12px] border-2 border-da-line bg-da-inset px-3 py-2">
+              <p className="font-mono text-[10px] text-da-dim">Gold</p>
+              <p className="font-mono text-sm font-bold" style={{ color: enoughGold ? COLORS.yellow : COLORS.pink }}>
+                {gold.toLocaleString('id-ID')} / {next.gold_cost.toLocaleString('id-ID')}
+              </p>
+            </div>
+            <div className="rounded-[12px] border-2 border-da-line bg-da-inset px-3 py-2">
+              <p className="font-mono text-[10px] text-da-dim">Duplikat</p>
+              <p className="font-mono text-sm font-bold" style={{ color: enoughDup ? COLORS.green : COLORS.pink }}>
+                {card.duplicates} / {next.duplicates_needed}
+              </p>
+            </div>
+          </div>
+          <Button variant="cta" size="lg" className="text-base" onClick={() => onUpgrade('gold')} disabled={busy || !enoughGold}>
+            Upgrade · {next.gold_cost.toLocaleString('id-ID')} gold
+          </Button>
+          <button
+            type="button"
+            onClick={() => onUpgrade('duplicate')}
+            disabled={busy || !enoughDup}
+            className="min-h-[52px] cursor-pointer rounded-[14px] border-3 border-da-ink bg-da-panel-2 font-display text-base font-extrabold text-da-text shadow-pop transition-transform active:translate-y-[4px] active:shadow-[0_2px_0_0_#0a0c1a] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Upgrade · {next.duplicates_needed} duplikat
+          </button>
+        </>
+      ) : (
+        <div className="rounded-[14px] border-3 border-da-ink bg-da-yellow px-4 py-3 text-center font-display text-lg font-extrabold text-[#1a1300] shadow-pop-sm">
+          Level maksimal ★
+        </div>
+      )}
+
+      {message && (
+        <p role="status" className={`da-pop-in rounded-[10px] border-2 px-3 py-2 font-body text-sm ${message.ok ? 'border-da-green text-da-green' : 'border-da-pink text-da-pink'}`}>
+          {message.text}
+        </p>
+      )}
+    </Panel>
   );
 }
 
 export default function InventoryPage() {
-  const { user = {}, inventory = [], upgradeCard } = useGame();
-  const [filter, setFilter] = useState('all');
+  const { user, inventory = [], upgradeCard, refreshInventory } = useGame();
+  const [rarity, setRarity] = useState(0);
+  const [sort, setSort] = useState('rarity');
   const [selectedId, setSelectedId] = useState(null);
-  const [flash, setFlash] = useState(false);
-  const [upgradeError, setUpgradeError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
 
-  const gold = user.bits ?? user.gold ?? 0;
+  useEffect(() => { refreshInventory?.().catch(() => {}); }, [refreshInventory]);
 
-  const cards = useMemo(() => {
-    const list = filter === 'all' ? inventory : inventory.filter((c) => c.rarity === filter);
-    return [...list].sort((a, b) => (b.rarity || 0) - (a.rarity || 0));
-  }, [inventory, filter]);
-
-  // Selalu ambil data terbaru dari inventory supaya panel ikut update setelah upgrade
+  const cards = useMemo(
+    () => inventory.filter((c) => !rarity || c.rarity === rarity).sort(SORTS[sort].fn),
+    [inventory, rarity, sort],
+  );
   const selected = inventory.find((c) => c.id === selectedId) || cards[0] || null;
+  const gold = Number(user?.gold ?? user?.bits ?? 0);
 
-  const handleUpgrade = async (method) => {
-    if (!selected || !upgradeCard) return;
-    setUpgradeError('');
+  const onUpgrade = async (method) => {
+    if (!selected) return;
+    setBusy(true);
+    setMessage(null);
     try {
       await upgradeCard(selected.id, method);
-      setFlash(true);
-      setTimeout(() => setFlash(false), 500);
-    } catch (err) { setUpgradeError(err.message || 'Upgrade gagal.'); }
+      setMessage({ ok: true, text: `${selected.name} naik ke Lv.${selected.level + 1}!` });
+    } catch (err) {
+      setMessage({ ok: false, text: err.message });
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const dupes = selected ? getDupes(selected) : 0;
-  const canGold = gold >= UPGRADE_GOLD;
-  const canDup = dupes >= UPGRADE_DUP;
-  const type = selected ? getType(selected) : 'DMG';
-  const typeInfo = TYPE_INFO[type] || TYPE_INFO.DMG;
-  const r = selected ? RARITY[selected.rarity] || RARITY[3] : RARITY[3];
-
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col lg:overflow-hidden text-white" style={{ background: C.bg }}>
-      <style>{`
-        @keyframes upg-flash { 0% { box-shadow: 0 0 0 ${C.cyan}00; } 50% { box-shadow: 0 0 40px ${C.cyan}aa; } 100% { box-shadow: 0 0 0 ${C.cyan}00; } }
-        .upg-flash { animation: upg-flash 0.5s ease-out; }
-        .dv-scroll { scrollbar-width: thin; scrollbar-color: #2A2E3E transparent; }
-        .dv-scroll::-webkit-scrollbar { width: 6px; }
-        .dv-scroll::-webkit-scrollbar-thumb { background: #2A2E3E; }
-      `}</style>
-
-      <Navbar />
-
-      <main className="flex-1 lg:min-h-0 w-full max-w-[1240px] mx-auto px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_366px] gap-8 lg:h-full lg:min-h-0">
-          {/* ===== Kiri: header + grid ===== */}
-          <section className="flex flex-col lg:min-h-0">
-            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
-              <div>
-                <p className="text-xs tracking-[0.2em] uppercase" style={{ color: C.cyan, fontFamily: FONT_MONO }}>
-                  // {cards.length} kartu ditampilkan
-                </p>
-                <h1 className="mt-1 text-4xl font-bold uppercase" style={{ fontFamily: FONT_DISPLAY, color: C.text }}>
-                  Inventory
-                </h1>
-              </div>
-
-              <div className="flex gap-2">
-                {FILTERS.map((f) => {
-                  const active = filter === f.key;
-                  return (
-                    <button
-                      key={f.key}
-                      onClick={() => setFilter(f.key)}
-                      className="min-w-[62px] px-4 py-2.5 text-xs tracking-[0.15em] cursor-pointer transition-colors hover:text-[#E8EAF2]"
-                      style={{
-                        fontFamily: FONT_MONO,
-                        border: `${active ? 2 : 1}px solid ${active ? C.cyan : C.border}`,
-                        color: active ? C.cyan : C.muted,
-                        background: active ? `${C.cyan}12` : 'transparent',
-                      }}
-                    >
-                      {f.label}
-                    </button>
-                  );
-                })}
-              </div>
+    <ArenaBackground>
+      <NavbarV2 />
+      <main className="mx-auto grid max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[1fr_380px] lg:px-20 lg:py-10">
+        <section className="flex min-w-0 flex-col gap-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="font-mono text-sm text-da-cyan">// koleksi kartu</p>
+              <h1 className="flex items-center gap-3 font-display text-[40px] font-extrabold leading-tight">
+                Inventory <Chip className="bg-da-inset">{inventory.length} kartu</Chip>
+              </h1>
             </div>
-
-            <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto dv-scroll lg:pr-2 -m-[5px] p-[5px] grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2 content-start">
-              {cards.map((card) => (
-                <InventoryCard
-                  key={card.id}
-                  card={card}
-                  selected={selected?.id === card.id}
-                  onClick={() => setSelectedId(card.id)}
-                />
+            <div className="flex flex-wrap items-center gap-2">
+              {[[0, 'Semua'], [5, '5★'], [4, '4★'], [3, '3★']].map(([r, label]) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRarity(r)}
+                  aria-pressed={rarity === r}
+                  className={`cursor-pointer rounded-[10px] border-2 px-4 py-2 font-display text-sm font-bold ${rarity === r ? 'border-da-ink bg-da-cyan text-da-ink shadow-pop-sm' : 'border-da-line bg-da-panel-2'}`}
+                  style={rarity !== r && r ? { color: RARITY[r].color } : undefined}
+                >
+                  {label}
+                </button>
               ))}
-              {cards.length === 0 && (
-                <p className="col-span-full text-sm py-10 text-center" style={{ color: C.muted }}>Belum ada kartu dengan rarity ini.</p>
-              )}
+              <label className="flex items-center gap-1 rounded-[10px] border-2 border-da-line bg-da-panel-2 px-3 py-2 font-mono text-xs text-da-muted">
+                urut:
+                <select value={sort} onChange={(e) => setSort(e.target.value)} className="cursor-pointer bg-transparent font-mono text-xs text-da-text outline-none">
+                  {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key} className="bg-da-panel">{s.label}</option>)}
+                </select>
+              </label>
             </div>
-          </section>
+          </div>
 
-          {/* ===== Kanan: detail & upgrade ===== */}
-          <aside className="p-6 lg:self-start lg:max-h-full lg:overflow-y-auto dv-scroll" style={{ background: C.panel, border: `1px solid ${C.border}` }}>
-            <h2 className="text-sm tracking-[0.15em] uppercase" style={{ fontFamily: FONT_DISPLAY, color: C.muted }}>
-              Detail & Upgrade
-            </h2>
-
-            {upgradeError && <p role="alert" className="mt-3 text-sm text-[#FF6B6B]">{upgradeError}</p>}
-            {!selected ? (
-              <p className="mt-6 text-sm" style={{ color: C.dim }}>Pilih kartu untuk melihat detail.</p>
-            ) : (
-              <>
-                <div className="mt-5 flex items-start gap-4">
-                  <div
-                    key={`${selected.id}-${selected.level}`}
-                    className={`w-[104px] shrink-0 p-[2px] ${flash ? 'upg-flash' : ''}`}
-                    style={{ background: r.color, boxShadow: `0 0 16px ${r.color}40` }}
-                  >
-                    <CardFace card={selected} small />
+          {cards.length === 0 ? (
+            <p className="rounded-[14px] border-2 border-dashed border-da-line py-12 text-center font-body text-da-dim">Belum ada kartu di filter ini.</p>
+          ) : (
+            <div className="grid grid-cols-2 justify-items-center gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-5">
+              {cards.map((card) => {
+                const active = selected?.id === card.id;
+                return (
+                  <div key={card.id} className="flex flex-col items-center gap-2">
+                    <GameCard card={card} size="xs" style={{ fontSize: 9.4 }} interactive selected={active} onClick={() => { setSelectedId(card.id); setMessage(null); }} />
+                    <div className="flex items-center gap-2">
+                      <Tag color={active ? COLORS.cyan : COLORS.panel2} textColor={active ? COLORS.ink : COLORS.text} className="text-[10px]">Lv.{card.level}</Tag>
+                      <span className={`font-mono text-[11px] ${card.duplicates ? 'text-da-yellow' : 'text-da-faint'}`}>
+                        {card.duplicates ? `×${card.duplicates} duplikat` : 'tanpa duplikat'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-sm" style={{ color: r.color }}>{'★'.repeat(selected.rarity || 3)}</p>
-                    <h3 className="text-xl font-bold leading-tight" style={{ color: C.text }}>{selected.name}</h3>
-                    <span
-                      className="inline-block mt-2 text-[10px] px-2 py-0.5 tracking-wider"
-                      style={{ border: `1px solid ${typeInfo.color}`, color: typeInfo.color, fontFamily: FONT_MONO }}
-                    >
-                      {typeInfo.label}
-                    </span>
-                  </div>
-                </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
-                <p className="mt-5 text-sm leading-relaxed" style={{ color: C.muted }}>
-                  {selected.description || typeInfo.desc}
-                </p>
-
-                <div className="mt-5 flex gap-3">
-                  <StatDelta label="LEVEL" from={selected.level ?? 1} to={(selected.level ?? 1) + 1} />
-                  <StatDelta
-                    label={type === 'DMG' ? 'ATTACK' : type}
-                    from={getValue(selected)}
-                    to={Math.round(getValue(selected) * UPGRADE_MULT)}
-                  />
-                </div>
-
-                <div className="my-5" style={{ borderTop: `1px solid ${C.border}` }} />
-
-                <p className="text-[10px] tracking-[0.15em]" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-                  PILIH BAHAN UPGRADE
-                </p>
-
-                <button
-                  onClick={() => handleUpgrade('gold')}
-                  disabled={!canGold}
-                  className="mt-3 w-full py-3.5 text-sm font-bold tracking-[0.15em] uppercase cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-35 disabled:cursor-not-allowed"
-                  style={{ background: C.cyan, color: '#05070E', fontFamily: FONT_DISPLAY }}
-                >
-                  Upgrade / {UPGRADE_GOLD} Gold
-                </button>
-                <button
-                  onClick={() => handleUpgrade('duplicate')}
-                  disabled={!canDup}
-                  className="mt-2 w-full py-3.5 text-sm font-bold tracking-[0.15em] uppercase cursor-pointer transition-colors hover:bg-[#00F0FF]/10 disabled:opacity-35 disabled:cursor-not-allowed"
-                  style={{ border: `1px solid ${C.cyan}`, color: C.cyan, fontFamily: FONT_DISPLAY }}
-                >
-                  Upgrade / {UPGRADE_DUP} Duplikat
-                </button>
-
-                <p className="mt-3 text-[11px]" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-                  Duplikat dimiliki: ×{dupes} · Gold: {gold.toLocaleString('id-ID')}
-                </p>
-              </>
-            )}
-          </aside>
-        </div>
+        <aside className="lg:sticky lg:top-6">
+          <UpgradePanel card={selected} gold={gold} onUpgrade={onUpgrade} busy={busy} message={message} />
+        </aside>
       </main>
-    </div>
+    </ArenaBackground>
   );
 }
