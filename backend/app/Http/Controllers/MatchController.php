@@ -482,6 +482,11 @@ class MatchController extends Controller
                 'placement' => $player->placement,
                 'is_winner' => $player->is_winner,
             ])->values()->all(),
+            // Urutan giliran pemain yang masih hidup, dimulai dari pemain yang sedang jalan
+            'turn_order' => $this->turnOrder($match, $players),
+            // Aksi terakhir (untuk kartu di tengah arena) dan 10 aksi terbaru (untuk panel Log battle)
+            'last_action' => $this->lastAction($match, $players),
+            'log' => $this->recentLog($match, $players),
             'created_at' => $match->created_at,
         ];
 
@@ -502,6 +507,87 @@ class MatchController extends Controller
         }
 
         return $data;
+    }
+
+    /** Kejadian battle_log yang boleh ditampilkan ke pemain, beserta nama tipenya di respons. */
+    private const VISIBLE_LOG_EVENTS = [
+        'card_resolved' => 'card',
+        'surrender' => 'surrender',
+        'turn_timeout' => 'timeout',
+        'player_eliminated' => 'eliminated',
+    ];
+
+    private function turnOrder(GameMatch $match, Collection $players): array
+    {
+        $alive = $players->where('is_eliminated', false)->pluck('user_id')->values();
+        $start = $alive->search($match->current_turn_user_id);
+
+        if ($start === false) {
+            return $alive->all();
+        }
+
+        return $alive->slice($start)->merge($alive->take($start))->values()->all();
+    }
+
+    private function lastAction(GameMatch $match, Collection $players): ?array
+    {
+        $entry = collect($match->battle_log ?? [])->where('event', 'card_resolved')->last();
+
+        if (! $entry) {
+            return null;
+        }
+
+        $card = isset($entry['inventory_id'])
+            ? (BattleEngine::cardsInfo([$entry['inventory_id']])[0] ?? null)
+            : null;
+
+        return $this->logEntry($entry, $this->playerNames($players)) + ['card_info' => $card];
+    }
+
+    /** Aksi terbaru lebih dulu. Tidak pernah berisi soal atau kunci jawaban. */
+    private function recentLog(GameMatch $match, Collection $players, int $limit = 10): array
+    {
+        $names = $this->playerNames($players);
+
+        return collect($match->battle_log ?? [])
+            ->filter(fn (array $entry) => isset(self::VISIBLE_LOG_EVENTS[$entry['event'] ?? '']))
+            ->reverse()
+            ->take($limit)
+            ->map(fn (array $entry) => $this->logEntry($entry, $names))
+            ->values()
+            ->all();
+    }
+
+    private function logEntry(array $entry, Collection $names): array
+    {
+        $userId = $entry['user_id'] ?? null;
+
+        $data = [
+            'type' => self::VISIBLE_LOG_EVENTS[$entry['event']],
+            'turn' => $entry['turn'] ?? null,
+            'user_id' => $userId,
+            'name' => $names->get($userId),
+        ];
+
+        if ($entry['event'] === 'card_resolved') {
+            $targetId = $entry['target_user_id'] ?? null;
+
+            $data += [
+                'card' => $entry['card'] ?? null,
+                'effect_type' => $entry['effect_type'] ?? null,
+                'value' => $entry['value'] ?? null,
+                'correct' => (bool) ($entry['correct'] ?? false),
+                'target_user_id' => $targetId,
+                'target_name' => $names->get($targetId),
+            ];
+        }
+
+        return $data;
+    }
+
+    private function playerNames(Collection $players): Collection
+    {
+        return $players->mapWithKeys(fn (MatchPlayer $player) => [$player->user_id => $player->user?->name]);
     }
 
     private function fail(string $message, int $status): JsonResponse
