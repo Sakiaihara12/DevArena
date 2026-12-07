@@ -9,6 +9,13 @@ import DeckBuilderPage from './pages/DeckBuilderPage';
 import LobbyPage from './pages/LobbyPage';
 import BattlePage from './pages/BattlePage';
 import HistoryPage from './pages/HistoryPage';
+import LeaderboardPage from './pages/LeaderboardPage';
+import UiKitPage from './pages/UiKitPage';
+import { AdminLayout } from './pages/admin/adminKit';
+import AdminLoginPage from './pages/admin/AdminLoginPage';
+import AdminSummaryPage from './pages/admin/AdminSummaryPage';
+import AdminCardsPage from './pages/admin/AdminCardsPage';
+import AdminQuestionsPage from './pages/admin/AdminQuestionsPage';
 
 function ProtectedRoutes() {
   const { user, ready } = useGame();
@@ -22,6 +29,13 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LoginPage />} />
+          <Route path="/ui-kit" element={<UiKitPage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route index element={<AdminSummaryPage />} />
+            <Route path="cards" element={<AdminCardsPage />} />
+            <Route path="questions" element={<AdminQuestionsPage />} />
+          </Route>
           <Route element={<ProtectedRoutes />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/gacha" element={<GachaPage />} />
@@ -30,6 +44,7 @@ export default function App() {
             <Route path="/lobby" element={<LobbyPage />} />
             <Route path="/battle" element={<BattlePage />} />
             <Route path="/history" element={<HistoryPage />} />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

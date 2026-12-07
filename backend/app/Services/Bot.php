@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\GameMatch;
 use App\Models\MatchPlayer;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -46,52 +47,74 @@ class Bot
         return User::query()->whereKey($userId)->where('email', self::EMAIL)->exists();
     }
 
+    /** Jeda minimal antar aksi bot (ms), supaya pemain sempat melihat tiap kartu. */
+    public const THINK_MS = 1200;
+
     /**
-     * Giliran bot: mainkan kartu acak yang terjangkau RAM selama masih ada yang berguna,
-     * jawab soal dengan peluang benar sesuai config, lalu akhiri giliran.
+     * Satu langkah bot: mainkan SATU kartu (sekalian jawab soalnya) atau akhiri giliran.
+     * Dipanggil dari polling (MatchController@show), jadi aksi bot tampil satu per satu.
      */
-    public static function playTurn(GameMatch $match, MatchPlayer $bot): void
+    public static function step(GameMatch $match): void
     {
-        // Batas pengaman supaya tidak pernah berputar tanpa henti
-        for ($i = 0; $i < 10; $i++) {
-            $match->refresh();
-            $bot->refresh();
-
-            if ($match->status !== GameMatch::STATUS_ONGOING || $match->current_turn_user_id !== $bot->user_id) {
-                return;
-            }
-
-            $playable = collect(BattleEngine::cardsInfo($bot->hand ?? []))
-                ->filter(fn (array $card) => $card['cost'] <= $bot->ram)
-                ->filter(fn (array $card) => match ($card['effect_type']) {
-                    // Heal/shield hanya dipakai kalau memang ada gunanya
-                    'heal' => $bot->hp < config('game.hp'),
-                    'shield' => $bot->shield < config('game.shield_max'),
-                    default => true,
-                });
-
-            if ($playable->isEmpty()) {
-                break;
-            }
-
-            $card = $playable->random();
-            BattleEngine::playCard($match, $bot->user_id, $card['inventory_id'], null);
-
-            $bot->refresh();
-            $correct = DB::table('questions')->where('id', $bot->pending_question_id)->value('correct_answer');
-            $answersCorrectly = random_int(1, 100) <= config('game.bot_correct_chance');
-
-            $answer = $answersCorrectly
-                ? $correct
-                : collect(['A', 'B', 'C', 'D'])->reject(fn ($letter) => $letter === $correct)->random();
-
-            BattleEngine::answer($match, $bot->user_id, $answer);
+        if ($match->mode !== 'bot' || $match->status !== GameMatch::STATUS_ONGOING) {
+            return;
         }
 
-        $match->refresh();
+        $bot = $match->players()->where('user_id', $match->current_turn_user_id)->first();
 
-        if ($match->status === GameMatch::STATUS_ONGOING && $match->current_turn_user_id === $bot->user_id) {
+        if (! $bot || ! self::isBot($bot->user_id)) {
+            return; // bukan giliran bot
+        }
+
+        // Aksi terakhir (atau awal giliran) baru saja terjadi: tunggu dulu
+        $lastAt = collect($match->battle_log ?? [])->last()['at'] ?? null;
+
+        if ($lastAt && Carbon::parse($lastAt)->addMilliseconds(self::THINK_MS)->isFuture()) {
+            return;
+        }
+
+        // Jaga-jaga kalau masih ada soal yang belum dijawab
+        if ($bot->pending_question_id) {
+            BattleEngine::answer($match, $bot->user_id, self::pickAnswer($bot));
+
+            return;
+        }
+
+        $card = self::pickCard($bot);
+
+        if (! $card) {
             BattleEngine::endTurn($match, $bot->user_id);
+
+            return;
         }
+
+        BattleEngine::playCard($match, $bot->user_id, $card['inventory_id'], null);
+        $bot->refresh();
+        BattleEngine::answer($match, $bot->user_id, self::pickAnswer($bot));
+    }
+
+    /** Kartu acak yang terjangkau RAM. Heal/shield hanya dipakai kalau memang ada gunanya. */
+    private static function pickCard(MatchPlayer $bot): ?array
+    {
+        return collect(BattleEngine::cardsInfo($bot->hand ?? []))
+            ->filter(fn (array $card) => $card['cost'] <= $bot->ram)
+            ->filter(fn (array $card) => match ($card['effect_type']) {
+                'heal' => $bot->hp < config('game.hp'),
+                'shield' => $bot->shield < config('game.shield_max'),
+                default => true,
+            })
+            ->shuffle()
+            ->first();
+    }
+
+    /** Huruf jawaban (sesuai urutan yang tampil), benar dengan peluang bot_correct_chance. */
+    private static function pickAnswer(MatchPlayer $bot): string
+    {
+        $original = DB::table('questions')->where('id', $bot->pending_question_id)->value('correct_answer');
+        $correct = chr(65 + strpos($bot->pending_option_order ?? 'ABCD', $original));
+
+        return random_int(1, 100) <= config('game.bot_correct_chance')
+            ? $correct
+            : collect(['A', 'B', 'C', 'D'])->reject(fn ($letter) => $letter === $correct)->random();
     }
 }

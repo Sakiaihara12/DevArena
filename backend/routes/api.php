@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\CardController as AdminCardController;
+use App\Http\Controllers\Admin\SummaryController as AdminSummaryController;
 use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CardController;
@@ -9,11 +10,13 @@ use App\Http\Controllers\DeckCardController;
 use App\Http\Controllers\DeckController;
 use App\Http\Controllers\GachaController;
 use App\Http\Controllers\MatchController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuestionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserInventoryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\LeaderboardController;
 
 // Auth: dibatasi 5 percobaan per menit per IP, hitungan login & register terpisah
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1,register');
@@ -26,6 +29,8 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
         return $request->user();
     });
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/profile', [ProfileController::class, 'show']);
+    Route::get('/leaderboard', [LeaderboardController::class, 'index']);
 
     Route::get('/users', [UserController::class, 'index']);
 
@@ -72,6 +77,7 @@ Route::middleware(['auth:admin,sanctum', 'admin'])->prefix('admin')->name('admin
     Route::get('/me', [AdminAuthController::class, 'me']);
     Route::post('/logout', [AdminAuthController::class, 'logout']);
 
+    Route::get('/summary', [AdminSummaryController::class, 'index']);
     Route::apiResource('cards', AdminCardController::class);
     Route::apiResource('questions', AdminQuestionController::class);
 

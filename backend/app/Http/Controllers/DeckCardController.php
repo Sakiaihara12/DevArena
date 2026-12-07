@@ -15,12 +15,13 @@ class DeckCardController extends Controller
             ->select('id')
             ->where('user_id', $request->user()->id);
 
-        return response()->json(
-            DB::table('deck_cards')
+        // Semua kartu di semua deck pemain (tanpa batas halaman), dibungkus "data"
+        return response()->json([
+            'data' => DB::table('deck_cards')
                 ->whereIn('deck_id', $userDeckIds)
                 ->orderBy('id')
-                ->get ()
-        );
+                ->get(),
+        ]);
     }
 
     public function store(Request $request): JsonResponse

@@ -12,18 +12,43 @@ class Question extends Model
         'correct_answer',
     ];
 
-    public function toQuizArray(): array
+    /**
+     * Soal yang aman dikirim ke frontend (tanpa kunci jawaban).
+     *
+     * $order menentukan urutan pilihan yang tampil, misalnya "CADB" berarti
+     * pilihan A yang tampil = option_c asli, B = option_a asli, dan seterusnya.
+     */
+    public function toQuizArray(string $order = 'ABCD'): array
     {
+        $options = [];
+
+        foreach (str_split($order) as $index => $original) {
+            $options[chr(65 + $index)] = $this->{'option_'.strtolower($original)};
+        }
+
         return [
-            'id'       => $this->id,
+            'id' => $this->id,
             'category' => $this->category,
             'question' => $this->question_text,
-            'options'  => [
-                'A' => $this->option_a,
-                'B' => $this->option_b,
-                'C' => $this->option_c,
-                'D' => $this->option_d,
-            ],
+            'options' => $options,
         ];
+    }
+
+    /**
+     * Huruf yang tampil di layar untuk jawaban benar, sesuai urutan acak $order.
+     */
+    public function displayedCorrectAnswer(string $order = 'ABCD'): string
+    {
+        return chr(65 + strpos($order, $this->correct_answer));
+    }
+
+    /**
+     * Mengubah huruf yang dipilih pemain di layar menjadi huruf aslinya di database.
+     */
+    public static function originalLetter(string $displayed, string $order = 'ABCD'): ?string
+    {
+        $index = ord(strtoupper($displayed)) - 65;
+
+        return $order[$index] ?? null;
     }
 }

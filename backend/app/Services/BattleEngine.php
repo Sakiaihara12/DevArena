@@ -80,11 +80,6 @@ class BattleEngine
             'user_id' => $player->user_id,
             'ram' => $player->ram,
         ]);
-
-        // Giliran bot langsung dijalankan oleh server
-        if (Bot::isBot($player->user_id)) {
-            Bot::playTurn($match, $player);
-        }
     }
 
     /**
@@ -140,16 +135,20 @@ class BattleEngine
 
         $target = self::resolveTarget($match, $players, $actor, $card['effect_type'], $targetUserId);
 
-        $question = Question::query()->inRandomOrder()->first();
+        $question = self::pickQuestion($match);
 
         if (! $question) {
             abort(503, 'Bank soal masih kosong.');
         }
 
+        // Urutan pilihan diacak setiap kali soal keluar, jadi posisi jawaban benar selalu berpindah
+        $order = collect(['A', 'B', 'C', 'D'])->shuffle()->implode('');
+
         $actor->update([
             'pending_question_id' => $question->id,
             'pending_inventory_id' => $inventoryId,
             'pending_target_user_id' => $target->user_id,
+            'pending_option_order' => $order,
         ]);
 
         self::log($match, [
@@ -157,12 +156,13 @@ class BattleEngine
             'user_id' => $userId,
             'card' => $card['name'],
             'target_user_id' => $target->user_id,
+            'question_id' => $question->id,
         ]);
 
         return [
             'card' => $card,
             'target_user_id' => $target->user_id,
-            'question' => $question->toQuizArray(),
+            'question' => $question->toQuizArray($order),
         ];
     }
 
@@ -183,8 +183,12 @@ class BattleEngine
         $card = self::cardsInfo([$actor->pending_inventory_id])[0];
         $target = $players->firstWhere('user_id', $actor->pending_target_user_id);
 
-        $correctAnswer = $question?->correct_answer;
-        $isCorrect = $answer !== null && $correctAnswer !== null && strtoupper($answer) === $correctAnswer;
+        // Jawaban pemain memakai huruf yang tampil di layar; diubah dulu ke huruf aslinya
+        $order = $actor->pending_option_order ?? 'ABCD';
+        $correctAnswer = $question?->displayedCorrectAnswer($order);
+        $isCorrect = $answer !== null
+            && $question !== null
+            && Question::originalLetter($answer, $order) === $question->correct_answer;
 
         $value = $isCorrect
             ? (int) round($card['attack'] * config('game.trivia.correct_multiplier'))
@@ -209,6 +213,7 @@ class BattleEngine
         $actor->pending_question_id = null;
         $actor->pending_inventory_id = null;
         $actor->pending_target_user_id = null;
+        $actor->pending_option_order = null;
         $actor->save();
 
         if ($target->isNot($actor)) {
@@ -226,7 +231,7 @@ class BattleEngine
             'target_shield' => $target->shield,
         ];
 
-        self::log($match, ['event' => 'card_resolved', 'user_id' => $userId] + $result);
+        self::log($match, ['event' => 'card_resolved', 'user_id' => $userId, 'inventory_id' => $card['inventory_id']] + $result);
 
         $result['target_eliminated'] = false;
 
@@ -428,6 +433,22 @@ class BattleEngine
     }
 
     /**
+     * Soal acak yang belum pernah keluar di match ini.
+     * Kalau semua soal sudah keluar, baru boleh mengulang.
+     */
+    private static function pickQuestion(GameMatch $match): ?Question
+    {
+        $usedIds = collect($match->battle_log ?? [])
+            ->where('event', 'card_played')
+            ->pluck('question_id')
+            ->filter()
+            ->all();
+
+        return Question::query()->whereNotIn('id', $usedIds)->inRandomOrder()->first()
+            ?? Question::query()->inRandomOrder()->first();
+    }
+
+    /**
      * Memastikan match sedang berjalan dan sekarang giliran pemain ini.
      */
     private static function actorForTurn(GameMatch $match, $players, int $userId): MatchPlayer
@@ -562,7 +583,7 @@ class BattleEngine
     public static function log(GameMatch $match, array $entry): void
     {
         $log = $match->battle_log ?? [];
-        $log[] = $entry + ['turn' => $match->turn_number, 'at' => now()->toIso8601String()];
+        $log[] = $entry + ['turn' => $match->turn_number, 'at' => now()->format('Y-m-d\TH:i:s.vP')];
 
         $match->battle_log = $log;
         $match->save();

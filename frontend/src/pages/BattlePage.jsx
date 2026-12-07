@@ -1,865 +1,919 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
+import {
+  ArenaBackground,
+  Avatar,
+  Button,
+  CardBack,
+  CardPile,
+  CategoryBadge,
+  Chip,
+  EffectBadge,
+  GameCard,
+  HpBar,
+  Panel,
+  RamPips,
+  Tag,
+} from '../components/ui';
+import { COLORS, avatarColor, effectInfo, initials } from '../components/ui/theme';
 
-// ===== Design tokens (sama dengan halaman lain) =====
-const C = {
-  bg: '#0A0C13',
-  panel: '#12141E',
-  border: '#2A2E3E',
-  cyan: '#00F0FF',
-  yellow: '#FFF000',
-  text: '#E8EAF2',
-  muted: '#8A90A6',
-  dim: '#5C6278',
-  red: '#FF2D6F',
-  green: '#4ADE80',
-};
-const FONT_DISPLAY = "'Orbitron', sans-serif";
-const FONT_MONO = "'JetBrains Mono', 'IBM Plex Mono', monospace";
+// ===== Angka game (sama dengan backend/config/game.php) =====
+const HP_MAX = 100;
+const RAM_MAX = 5;
+const TURN_SECONDS = 60;
+const CRIT_MULTIPLIER = 1.2;
+const POLL_MS = 2000;
+const BOT_POLL_MS = 600; // saat giliran bot, supaya tiap aksinya cepat tampil
+const ROOM_KEY = 'devarena_room';
 
-const RARITY = { 5: '#FFC400', 4: '#A855F7', 3: '#3B82F6' };
-const TYPE_COLOR = { DMG: '#FF4D7A', SHIELD: '#38BDF8', HEAL: '#4ADE80' };
+// ===== Animasi khusus arena =====
+const BATTLE_CSS = `
+@keyframes ba-float { 0% { transform: translate(-50%, 0) scale(.7); opacity: 0; } 15% { transform: translate(-50%, -8px) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -64px) scale(1); opacity: 0; } }
+@keyframes ba-shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px) rotate(-1deg); } 40% { transform: translateX(7px) rotate(1deg); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+@keyframes ba-banner { 0% { transform: translate(-50%, -50%) scale(.6) rotate(-4deg); opacity: 0; } 18% { transform: translate(-50%, -50%) scale(1.08) rotate(-2deg); opacity: 1; } 80% { transform: translate(-50%, -50%) scale(1) rotate(-2deg); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(.9) rotate(-2deg); opacity: 0; } }
+@keyframes ba-card-in { 0% { transform: translateY(160px) scale(.6) rotate(-8deg); opacity: 0; } 70% { transform: translateY(-6px) scale(1.04) rotate(1deg); opacity: 1; } 100% { transform: translateY(0) scale(1) rotate(0); opacity: 1; } }
+@keyframes ba-wobble { 0% { transform: rotate(8deg) scale(.4); opacity: 0; } 50% { transform: rotate(-4deg) scale(1.15); opacity: 1; } 100% { transform: rotate(8deg) scale(1); opacity: 1; } }
+@keyframes ba-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ba-rise { from { transform: translateY(24px) scale(.96); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+.ba-float { animation: ba-float 1.3s ease-out forwards; }
+.ba-shake { animation: ba-shake .45s ease-in-out; }
+.ba-banner { animation: ba-banner 1.4s ease-out forwards; }
+.ba-card-in { animation: ba-card-in .55s cubic-bezier(.2,.9,.3,1.2) both; }
+.ba-wobble { animation: ba-wobble .5s ease-out both; }
+.ba-fade { animation: ba-fade .2s ease-out both; }
+.ba-rise { animation: ba-rise .3s cubic-bezier(.2,.9,.3,1.1) both; }
+@media (prefers-reduced-motion: reduce) { .ba-float, .ba-shake, .ba-banner, .ba-card-in, .ba-wobble, .ba-rise { animation-duration: .01s; } }
+`;
 
-// ===== Aturan battle =====
-const MAX_HP = 100;
-const CRIT_MULT = 1.2; // jawaban benar
-const WRONG_MULT = 1; // jawaban salah / waktu habis = damage normal
-const TRIVIA_TIME = 15; // detik
-const BOT_CRIT_CHANCE = 0.3;
-const BOT_DELAY = 1300;
-const REWARD_WIN = 150;
-const REWARD_LOSE = 30;
+// ===== Helper =====
+const actionKey = (a) => (a ? `${a.turn}-${a.user_id}-${a.card}-${a.value}-${a.target_user_id}` : '');
 
-const TRIVIA_BANK = [
-  {
-    category: 'JavaScript',
-    q: 'Apa output dari kode berikut?',
-    code: 'console.log(typeof null);',
-    options: ['"null"', '"object"', '"undefined"', '"number"'],
-    answer: 1,
-    explanation: 'typeof null adalah bug lama JavaScript.',
-  },
-  {
-    category: 'React',
-    q: 'Hook mana yang dipakai untuk menjalankan side-effect setelah komponen di-render?',
-    options: ['useMemo', 'useEffect', 'useReducer', 'useRef'],
-    answer: 1,
-    explanation: 'useEffect berjalan setelah render selesai di-commit ke DOM.',
-  },
-  {
-    category: 'Laravel',
-    q: 'Perintah Artisan untuk membuat model sekaligus migration dan controller adalah?',
-    code: 'php artisan ______',
-    options: ['make:model Post -mc', 'create:model Post', 'db:seed Post', 'make:controller Post -m'],
-    answer: 0,
-    explanation: 'Flag -m membuat migration dan -c membuat controller.',
-  },
-  {
-    category: 'HTTP',
-    q: 'Status code yang menandakan request berhasil membuat resource baru adalah?',
-    options: ['200 OK', '201 Created', '204 No Content', '302 Found'],
-    answer: 1,
-    explanation: '201 Created dipakai setelah POST yang berhasil membuat data.',
-  },
-  {
-    category: 'JavaScript',
-    q: 'Apa output dari kode berikut?',
-    code: "console.log([1, 2, 3].map(n => n * 2).at(-1));",
-    options: ['2', '3', '6', 'undefined'],
-    answer: 2,
-    explanation: 'map menghasilkan [2, 4, 6], dan .at(-1) mengambil elemen terakhir.',
-  },
-  {
-    category: 'CSS',
-    q: 'Properti mana yang membuat flex item tidak menyusut?',
-    options: ['flex-grow: 0', 'flex-shrink: 0', 'flex-basis: 0', 'order: 0'],
-    answer: 1,
-    explanation: 'flex-shrink: 0 mencegah item mengecil saat ruang kurang.',
-  },
-];
+function useIsWide() {
+  const query = '(min-width: 1024px)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = () => setWide(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return wide;
+}
 
-const BOT_DECK = [
-  { id: 'b1', name: 'Console Log', icon: '>_', rarity: 3, level: 2, value: 18, type: 'DMG' },
-  { id: 'b2', name: 'Try-Catch Guard', icon: '{ }', rarity: 4, level: 1, value: 10, type: 'SHIELD' },
-  { id: 'b3', name: 'Null Pointer', icon: '∅', rarity: 4, level: 1, value: 22, type: 'DMG' },
-  { id: 'b4', name: 'Hotfix Patch', icon: '++', rarity: 3, level: 1, value: 12, type: 'HEAL' },
-  { id: 'b5', name: 'Semicolon', icon: ';', rarity: 3, level: 1, value: 10, type: 'DMG' },
-];
+function useSecondsLeft(deadline) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!deadline) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  if (!deadline) return null;
+  return Math.max(0, Math.ceil((new Date(deadline).getTime() - now) / 1000));
+}
 
-const getValue = (c) => c?.value ?? c?.power ?? c?.atk ?? c?.attack ?? 0;
-const getType = (c) => (c?.type || 'DMG').toUpperCase();
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const formatTime = (s) => (s === null ? '–:––' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
-// ===== Logika satu aksi (murni, tanpa side-effect) =====
-function applyAction(g, actor, card, outcome) {
-  // outcome: 'crit' | 'wrong' | 'normal'
-  const mult = outcome === 'crit' ? CRIT_MULT : outcome === 'wrong' ? WRONG_MULT : 1;
-  const amount = Math.max(1, Math.round(getValue(card) * mult));
-  const type = getType(card);
-  const self = actor === 'you' ? 'player' : 'enemy';
-  const foe = actor === 'you' ? 'enemy' : 'player';
-  const next = { ...g, hp: { ...g.hp }, shield: { ...g.shield } };
-  const tag = outcome === 'crit' ? ' CRIT' : outcome === 'wrong' ? ' (salah)' : '';
-  let effect = '';
+// Kalimat untuk satu baris Log battle
+function describeLog(entry, myId, isFfa) {
+  const who = entry.user_id === myId ? 'Kamu' : entry.name || 'Lawan';
+  if (entry.type === 'surrender') return { text: `${who} menyerah`, color: COLORS.dim };
+  if (entry.type === 'timeout') return { text: `Waktu ${who.toLowerCase() === 'kamu' ? 'kamu' : who} habis`, color: COLORS.dim };
+  if (entry.type === 'eliminated') return { text: `${who === 'Kamu' ? 'Kamu' : who} tereliminasi`, color: COLORS.pink };
 
-  if (type === 'SHIELD') {
-    next.shield[self] += amount;
-    effect = `shield +${amount}`;
-  } else if (type === 'HEAL') {
-    next.hp[self] = Math.min(MAX_HP, next.hp[self] + amount);
-    effect = `heal +${amount}`;
+  const trivia = entry.correct ? 'trivia benar' : 'trivia salah';
+  let effect;
+  if (entry.effect_type === 'damage') {
+    const target = isFfa && entry.target_name ? ` ${entry.target_user_id === myId ? 'kamu' : entry.target_name}` : '';
+    effect = `→${target} −${entry.value}`;
+  } else if (entry.effect_type === 'heal') {
+    effect = `+${entry.value} HP`;
   } else {
-    const absorbed = Math.min(next.shield[foe], amount);
-    next.shield[foe] -= absorbed;
-    next.hp[foe] = Math.max(0, next.hp[foe] - (amount - absorbed));
-    effect = absorbed ? `−${amount - absorbed} (${absorbed} diblok)` : `−${amount}`;
-    next.hit = { side: foe, n: (g.hit?.n || 0) + 1 };
-    if (actor === 'you') next.dmg = (g.dmg || 0) + (amount - absorbed);
+    effect = `+${entry.value} shield`;
   }
 
-  next.log = [{ turn: g.turn, actor, text: `${card.name}${tag}`, effect }, ...g.log];
-  next.turn = g.turn + 1;
-  if (actor === 'bot') next.lastEnemyCard = card;
-  if (actor === 'you') {
-    next.moves = g.moves + 1;
-    if (outcome === 'crit') next.crits = g.crits + 1;
-  }
-  return next;
+  const mine = entry.user_id === myId;
+  const color = mine ? COLORS.green : entry.effect_type === 'damage' ? COLORS.pink : entry.effect_type === 'shield' ? COLORS.cyan : COLORS.muted;
+  return { text: `${who}: ${entry.card} ${effect} (${trivia})`, color };
 }
 
-// ===== Kartu =====
-function CardFace({ card, compact = false }) {
-  const color = RARITY[card.rarity] || RARITY[3];
-  const type = getType(card);
-  return (
-    <div className="flex flex-col h-full p-2.5" style={{ background: '#0E1019' }}>
-      <div className="flex items-center justify-between text-[10px]" style={{ fontFamily: FONT_MONO }}>
-        <span style={{ color }}>{'★'.repeat(card.rarity || 3)}</span>
-        <span style={{ color: C.muted }}>Lv.{card.level ?? 1}</span>
-      </div>
-      <div
-        className={`mt-2 flex items-center justify-center font-bold ${compact ? 'h-[72px] text-xl' : 'h-[72px] text-2xl'}`}
-        style={{ background: '#08090F', color, fontFamily: FONT_MONO }}
-      >
-        {card.icon || '</>'}
-      </div>
-      <p className="mt-2 text-[12px] font-semibold truncate" style={{ color: C.text }}>{card.name}</p>
-      <div className="mt-1 flex items-center justify-between">
-        <span className="text-[15px]" style={{ fontFamily: FONT_MONO, color: C.text }}>{getValue(card)}</span>
-        <span
-          className="text-[8px] px-1.5 py-[1px] tracking-wider"
-          style={{ border: `1px solid ${TYPE_COLOR[type]}`, color: TYPE_COLOR[type], fontFamily: FONT_MONO }}
-        >
-          {type}
-        </span>
-      </div>
-    </div>
-  );
-}
+/* ================= Bagian-bagian arena ================= */
 
-function HpBar({ value, color, shake }) {
-  return (
-    <div key={shake} className={`h-4 ${shake ? 'battle-shake' : ''}`} style={{ border: `1px solid ${C.border}`, background: '#08090F' }}>
-      <div className="h-full transition-all duration-500" style={{ width: `${(value / MAX_HP) * 100}%`, background: color }} />
-    </div>
-  );
-}
-
-function ShieldBadge({ value }) {
-  if (!value) return null;
-  return (
+function FloatingNumbers({ items }) {
+  return items.map((fx) => (
     <span
-      className="inline-block mt-2 text-[10px] px-2 py-0.5 tracking-wider"
-      style={{ border: `1px solid ${TYPE_COLOR.SHIELD}`, color: TYPE_COLOR.SHIELD, fontFamily: FONT_MONO }}
+      key={fx.id}
+      className="ba-float pointer-events-none absolute left-1/2 top-2 z-20 flex flex-col items-center font-display font-extrabold leading-none"
+      style={{ color: fx.color, textShadow: `0 4px 0 ${COLORS.ink}` }}
+      aria-hidden
     >
-      SHIELD {value}
+      {fx.crit && <span className="mb-1 text-sm tracking-wide" style={{ color: COLORS.yellow }}>KRITIKAL!</span>}
+      <span className="text-4xl">{fx.text}</span>
     </span>
-  );
+  ));
 }
 
-function LocalBattlePage({ location }) {
-  const navigate = useNavigate();
-  const { user = {}, activeDeck = [], recordMatch } = useGame();
-
-  const mode = location.state?.mode === 'pvp' ? 'pvp' : 'bot';
-  const roomCode = location.state?.roomCode;
-  const enemyName = location.state?.opponent || (mode === 'pvp' ? 'Lawan' : 'AI Bot');
-  const playerName = user.username || user.name || 'Player';
-
-  const [game, setGame] = useState({
-    hp: { player: MAX_HP, enemy: MAX_HP },
-    shield: { player: 0, enemy: 0 },
-    turn: 1,
-    log: [],
-    moves: 0,
-    crits: 0,
-    lastEnemyCard: null,
-    hit: null,
-    dmg: 0,
-    wrong: [], // kategori soal yang salah
-  });
-  const [phase, setPhase] = useState('player'); // player | trivia | bot | over
-  const [selectedId, setSelectedId] = useState(activeDeck[0]?.id ?? null);
-  const [trivia, setTrivia] = useState(null); // { question, picked, correct }
-  const [result, setResult] = useState(null); // 'win' | 'lose'
-  const [timeLeft, setTimeLeft] = useState(TRIVIA_TIME);
-
-  const timerRef = useRef(null);
-  const recordedRef = useRef(false);
-  const questionOrder = useMemo(() => [...TRIVIA_BANK].sort(() => Math.random() - 0.5), []);
-  const qIndex = useRef(0);
-
-  const selected = activeDeck.find((c) => c.id === selectedId) || null;
-
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-
-  // ===== Hitung mundur trivia; waktu habis = dianggap salah =====
-  useEffect(() => {
-    if (!trivia || trivia.picked !== null) return;
-    if (timeLeft <= 0) {
-      setTrivia((t) => ({ ...t, picked: -1, correct: false }));
-      return;
-    }
-    const id = setTimeout(() => setTimeLeft((s) => s - 1), 1000);
-    return () => clearTimeout(id);
-  }, [trivia, timeLeft]);
-
-  // ===== Cek menang / kalah =====
-  useEffect(() => {
-    if (result) return;
-    if (game.hp.enemy <= 0) finish('win');
-    else if (game.hp.player <= 0) finish('lose');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.hp.enemy, game.hp.player]);
-
-  const finish = (res) => {
-    clearTimeout(timerRef.current);
-    setResult(res);
-    setPhase('over');
-    if (recordedRef.current) return;
-    recordedRef.current = true;
-    const win = res === 'win';
-    recordMatch?.({
-      opponent: enemyName,
-      mode: mode.toUpperCase(),
-      result: win ? 'win' : 'lose',
-      won: win,
-      turns: Math.max(game.turn - 1, 0),
-      player: playerName,
-      roomCode: roomCode || null,
-      correct: game.crits,
-      totalTrivia: game.moves,
-      totalDamage: game.dmg || 0,
-      hpLeft: game.hp.player,
-      maxHp: MAX_HP,
-      wrongCategories: game.wrong || [],
-      critRate: `${game.moves ? Math.round((game.crits / game.moves) * 100) : 0}%`,
-      reward: win ? REWARD_WIN : REWARD_LOSE,
-      date: 'Hari ini',
-      createdAt: new Date().toISOString(),
-    });
-  };
-
-  // ===== Alur giliran =====
-  const openTrivia = () => {
-    if (phase !== 'player' || !selected) return;
-    const question = questionOrder[qIndex.current % questionOrder.length];
-    qIndex.current += 1;
-    setTrivia({ question, picked: null, correct: null });
-    setTimeLeft(TRIVIA_TIME);
-    setPhase('trivia');
-  };
-
-  const answer = (idx) => {
-    if (trivia.picked !== null) return;
-    setTrivia({ ...trivia, picked: idx, correct: idx === trivia.question.answer });
-  };
-
-  const confirmTurn = () => {
-    const outcome = trivia.correct ? 'crit' : 'wrong';
-    const next = applyAction(game, 'you', selected, outcome);
-    if (!trivia.correct && trivia.question.category) next.wrong = [...(game.wrong || []), trivia.question.category];
-    setGame(next);
-    setTrivia(null);
-
-    if (next.hp.enemy <= 0) return; // efek menang akan menutup match
-
-    setPhase('bot');
-    timerRef.current = setTimeout(() => {
-      const card = pick(BOT_DECK);
-      const botOutcome = Math.random() < BOT_CRIT_CHANCE ? 'crit' : 'normal';
-      setGame((g) => applyAction(g, 'bot', card, botOutcome));
-      setPhase((p) => (p === 'over' ? p : 'player'));
-    }, BOT_DELAY);
-  };
-
-  // ===== Kontrol keyboard =====
-  // Giliran kamu: 1–5 pilih kartu, Enter serang. Trivia: A–D / 1–4 jawab, Enter lanjut.
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-      const key = e.key.toLowerCase();
-      if (trivia) {
-        if (trivia.picked === null) {
-          const idx = 'abcd'.indexOf(key) >= 0 ? 'abcd'.indexOf(key) : '1234'.indexOf(key);
-          if (idx >= 0 && idx < trivia.question.options.length) answer(idx);
-        } else if (key === 'enter') {
-          e.preventDefault();
-          confirmTurn();
-        }
-        return;
-      }
-      if (phase !== 'player') return;
-      const n = parseInt(key, 10);
-      if (n >= 1 && n <= activeDeck.length) setSelectedId(activeDeck[n - 1].id);
-      else if (key === 'enter' && selected) {
-        e.preventDefault();
-        openTrivia();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
-  const surrender = () => {
-    if (phase === 'over') return navigate('/dashboard');
-    if (window.confirm('Yakin mau menyerah? Match akan dihitung kalah.')) finish('lose');
-  };
-
-  const selType = getType(selected);
-  const selVal = getValue(selected);
-  const selLabel = selType === 'DMG' ? 'ATK' : selType === 'SHIELD' ? 'SHIELD' : 'HEAL';
-  const selWord = selType === 'DMG' ? 'Damage' : selType === 'SHIELD' ? 'Shield' : 'Heal';
-  const critVal = Math.round(selVal * CRIT_MULT);
+function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable, isTarget, onTarget, fx, shaking }) {
+  const out = player.is_eliminated;
+  const hpColor = isTeammate ? COLORS.green : COLORS.pink;
+  const Root = targetable ? 'button' : 'div';
 
   return (
-    <div className="min-h-screen flex flex-col text-white" style={{ background: C.bg }}>
-      <style>{`
-        @keyframes battle-shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-6px) } 40% { transform: translateX(6px) } 60% { transform: translateX(-4px) } 80% { transform: translateX(3px) } }
-        .battle-shake { animation: battle-shake .4s ease-in-out; }
-        @keyframes battle-in { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
-        .battle-in { animation: battle-in .35s ease-out; }
-        @keyframes battle-dot { 0%, 80%, 100% { opacity: .2 } 40% { opacity: 1 } }
-        .battle-dots span { animation: battle-dot 1.2s infinite; }
-        .battle-dots span:nth-child(2) { animation-delay: .2s; }
-        .battle-dots span:nth-child(3) { animation-delay: .4s; }
-        .dv-scroll { scrollbar-width: thin; scrollbar-color: #2A2E3E transparent; }
-        .dv-scroll::-webkit-scrollbar { width: 6px; }
-        .dv-scroll::-webkit-scrollbar-thumb { background: #2A2E3E; }
-      `}</style>
-
-      {/* ===== Top bar ===== */}
-      <header className="shrink-0" style={{ borderBottom: `1px solid ${C.border}` }}>
-        <div className="h-[47px] w-full max-w-[1240px] mx-auto px-6 lg:px-8 grid grid-cols-3 items-center">
-          <span className="text-xs tracking-wider uppercase truncate" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-            Mode {mode}{roomCode ? ` · Room ${roomCode}` : ''} · {phase === 'over' ? 'Finished' : 'Ongoing'}
-          </span>
-          <span className="text-center text-sm tracking-[0.2em]" style={{ fontFamily: FONT_DISPLAY, color: C.text }}>
-            TURN {String(game.turn).padStart(2, '0')}
-          </span>
-          <button
-            onClick={surrender}
-            className="justify-self-end text-xs font-bold tracking-widest uppercase cursor-pointer hover:underline"
-            style={{ color: C.red, fontFamily: FONT_MONO }}
-          >
-            {phase === 'over' ? 'Keluar' : 'Menyerah'}
-          </button>
-        </div>
-      </header>
-
-      <div className="flex-1 w-full max-w-[1240px] mx-auto px-6 lg:px-8 flex flex-col">
-        {/* ===== Lawan (cermin dari baris pemain) ===== */}
-        <section className="shrink-0 pt-6 grid grid-cols-1 lg:grid-cols-[300px_1fr_300px] items-center gap-6">
-          <div className="flex items-center gap-4 min-w-0">
-            <div
-              className="w-[56px] h-[56px] shrink-0 flex items-center justify-center text-lg font-bold"
-              style={{ border: `2px solid ${C.red}`, color: C.red, fontFamily: FONT_MONO }}
-            >
-              {mode === 'bot' ? 'AI' : enemyName.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-end justify-between gap-2">
-                <h2 className="text-lg font-bold uppercase tracking-wider truncate" style={{ fontFamily: FONT_DISPLAY, color: C.text }}>
-                  {enemyName}
-                </h2>
-                <span className="text-sm shrink-0" style={{ color: C.red, fontFamily: FONT_MONO }}>
-                  {game.hp.enemy}/{MAX_HP}
-                </span>
-              </div>
-              <div className="mt-1">
-                <HpBar value={game.hp.enemy} color={C.red} shake={game.hit?.side === 'enemy' ? game.hit.n : 0} />
-              </div>
-            </div>
-          </div>
-
-          <div className="hidden lg:flex justify-center gap-2">
-            {BOT_DECK.map((c) => (
-              <div
-                key={c.id}
-                className="w-[46px] h-[64px] flex items-center justify-center text-xs"
-                style={{
-                  border: `2px solid ${C.red}55`,
-                  background: `repeating-linear-gradient(45deg, ${C.panel}, ${C.panel} 6px, #161926 6px, #161926 12px)`,
-                  color: `${C.red}99`,
-                  fontFamily: FONT_MONO,
-                }}
-              >
-                ?
-              </div>
-            ))}
-          </div>
-
-          <div className="flex lg:justify-end items-center gap-3">
-            <ShieldBadge value={game.shield.enemy} />
-            <span className="text-[11px] tracking-[0.15em]" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-              {BOT_DECK.length} KARTU
+    <Root
+      type={targetable ? 'button' : undefined}
+      onClick={targetable ? () => onTarget(player.user_id) : undefined}
+      className={[
+        'relative w-full text-left transition-transform',
+        targetable && 'cursor-pointer hover:-translate-y-1',
+        shaking && 'ba-shake',
+      ].filter(Boolean).join(' ')}
+      aria-label={targetable ? `Serang ${player.name}` : undefined}
+    >
+      <Panel
+        className={[
+          'flex items-center gap-4',
+          compact ? 'px-4 py-3' : 'py-3.5 pl-[18px] pr-5',
+          out && 'opacity-50',
+        ].filter(Boolean).join(' ')}
+        style={isTarget || targetable ? { borderColor: COLORS.pink, boxShadow: `0 0 0 3px ${COLORS.pink}55, 0 7px 0 0 ${COLORS.ink}` } : isTurn ? { boxShadow: `0 0 0 3px ${COLORS.yellow}88, 0 7px 0 0 ${COLORS.ink}` } : undefined}
+      >
+        <Avatar name={player.name} color={isTeammate ? COLORS.green : avatarColor(index)} size={compact ? 44 : 64} dimmed={out} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className={`truncate font-display font-extrabold leading-6 ${compact ? 'text-base' : 'text-xl'} ${out ? 'text-da-dim' : 'text-da-text'}`}>
+              {player.name}
+              {isTeammate && <span className="ml-2 align-middle"><Tag color={COLORS.green}>rekan</Tag></span>}
+            </span>
+            <span className="shrink-0 font-mono text-[13px] font-bold" style={{ color: out ? COLORS.dim : hpColor }}>
+              {out ? 'TERELIMINASI' : `HP ${player.hp} / ${HP_MAX}`}
             </span>
           </div>
-        </section>
-
-        {/* ===== Tengah ===== */}
-        <section className="flex-1 py-8 grid grid-cols-1 lg:grid-cols-[300px_1fr_300px] items-center gap-8">
-          <div className="flex justify-center min-h-[40px]">
-            {game.lastEnemyCard ? (
-              <div key={game.turn} className="battle-in">
-                <p className="text-[11px] tracking-[0.15em] mb-2 text-center" style={{ color: C.red, fontFamily: FONT_MONO }}>
-                  KARTU LAWAN TERAKHIR
-                </p>
-                <div
-                  className="w-[126px] p-[2px]"
-                  style={{ background: RARITY[game.lastEnemyCard.rarity], boxShadow: `0 0 14px ${RARITY[game.lastEnemyCard.rarity]}40` }}
-                >
-                  <CardFace card={game.lastEnemyCard} compact />
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-center" style={{ color: C.dim, fontFamily: FONT_MONO }}>Lawan belum bergerak</p>
-            )}
-          </div>
-
-          <div className="text-center">
-            {phase === 'bot' ? (
-              <>
-                <h3 className="text-4xl md:text-5xl font-bold uppercase" style={{ fontFamily: FONT_DISPLAY, color: C.red }}>
-                  Enemy Turn
-                </h3>
-                <p className="mt-3" style={{ color: C.muted }}>
-                  {enemyName} sedang memilih kartu
-                  <span className="battle-dots"><span>.</span><span>.</span><span>.</span></span>
-                </p>
-              </>
+          <HpBar hp={player.hp} shield={player.shield} color={hpColor} />
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] font-medium text-da-muted">
+            {out ? (
+              <span>urutan dilewati</span>
             ) : (
               <>
-                <h3 className="text-4xl md:text-5xl font-bold uppercase" style={{ fontFamily: FONT_DISPLAY, color: C.cyan }}>
-                  Your Turn
-                </h3>
-                <p className="mt-3" style={{ color: C.muted }}>Pilih 1 kartu, lalu jawab trivia untuk menyerang</p>
+                <span className="text-da-cyan">shield {player.shield}</span>
+                <span>tangan {player.hand_count}</span>
+                <span>deck {player.draw_count}</span>
+                <span>buang {player.discard_count}</span>
               </>
             )}
           </div>
+        </div>
+      </Panel>
+      {isTarget && (
+        <span className="absolute -top-3 right-4 rotate-3"><Tag color={COLORS.pink} outlined>◎ TARGET</Tag></span>
+      )}
+      <FloatingNumbers items={fx} />
+    </Root>
+  );
+}
 
-          <div className="p-4 h-full max-h-[220px] flex flex-col" style={{ background: C.panel, border: `1px solid ${C.border}` }}>
-            <p className="text-[11px] tracking-[0.15em] mb-3" style={{ color: C.muted, fontFamily: FONT_MONO }}>BATTLE LOG</p>
-            {game.log.length === 0 && <p className="text-xs" style={{ color: C.dim }}>Belum ada aksi.</p>}
-            <ul className="space-y-2 flex-1 min-h-0 overflow-y-auto dv-scroll pr-1">
-              {game.log.map((l) => (
-                <li key={l.turn} className="battle-in text-xs leading-snug" style={{ fontFamily: FONT_MONO, color: C.text }}>
-                  <span style={{ color: C.muted }}>T{l.turn}</span>{' '}
-                  <span style={{ color: l.actor === 'you' ? C.cyan : C.red }}>{l.actor === 'you' ? 'YOU' : 'BOT'}</span>{' '}
-                  {l.text} → {l.effect}
-                </li>
-              ))}
-            </ul>
+function OpponentHand({ count }) {
+  const shown = Math.min(count, 5);
+  return (
+    <div className="relative hidden h-[96px] w-[200px] shrink-0 lg:block" aria-label={`Lawan memegang ${count} kartu`}>
+      {Array.from({ length: shown }, (_, i) => {
+        const offset = i - (shown - 1) / 2;
+        return (
+          <div key={i} className="absolute top-1" style={{ left: 68 + offset * 46, transform: `rotate(${offset * 10}deg)` }}>
+            <CardBack size={4.2} />
           </div>
-        </section>
+        );
+      })}
+    </div>
+  );
+}
 
-        {/* ===== Pemain ===== */}
-        <section
-          className="shrink-0 pt-8 pb-6 grid grid-cols-1 lg:grid-cols-[300px_1fr_300px] items-end gap-6"
-          style={{ borderTop: `1px solid ${C.border}` }}
+function PlayerPanel({ player, ram, fx, shaking }) {
+  return (
+    <div className={`relative ${shaking ? 'ba-shake' : ''}`}>
+      <Panel className="flex flex-col gap-3 rounded-[20px] py-4 pl-[18px] pr-5">
+        <div className="flex items-center gap-3">
+          <Avatar name={player.name} color={COLORS.cyan} />
+          <div className="min-w-0">
+            <p className="truncate font-display text-[19px] font-extrabold leading-6 text-da-text">{player.name}</p>
+            <p className="font-mono text-xs font-bold text-da-cyan">HP {player.hp} / {HP_MAX} · shield {player.shield}</p>
+          </div>
+        </div>
+        <HpBar hp={player.hp} shield={player.shield} color={COLORS.green} />
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-end justify-between gap-2">
+            <span className="font-display text-base font-extrabold text-da-text">RAM {ram} / {RAM_MAX}</span>
+            <span className="font-mono text-[10px] text-da-dim">sisa hangus di akhir giliran</span>
+          </div>
+          <RamPips ram={ram} max={RAM_MAX} />
+        </div>
+      </Panel>
+      <FloatingNumbers items={fx} />
+    </div>
+  );
+}
+
+function BattleLog({ entries, myId, isFfa }) {
+  return (
+    <Panel className="flex flex-col gap-2 rounded-[16px] px-4 pb-4 pt-3.5 lg:min-h-[236px]">
+      <p className="font-display text-base font-extrabold text-da-text">Log battle</p>
+      {entries.length === 0 && <p className="font-mono text-[11px] text-da-dim">Belum ada aksi. Mainkan kartu pertama!</p>}
+      <ul className="flex max-h-[180px] flex-col gap-2 overflow-y-auto pr-1">
+        {entries.map((entry, i) => {
+          const { text, color } = describeLog(entry, myId, isFfa);
+          return (
+            <li key={`${entry.turn}-${i}-${entry.type}`} className={`flex gap-2 text-[11px] ${i === 0 ? 'ba-fade' : ''}`}>
+              <span className="shrink-0 font-mono font-bold text-da-dim">G{entry.turn}</span>
+              <span className="font-mono leading-[15px]" style={{ color }}>{text}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+
+function PlayZone({ action, myId }) {
+  const key = actionKey(action);
+  if (!action) {
+    return (
+      <div className="flex h-[250px] flex-col items-center justify-center gap-2 text-center">
+        <div className="flex h-[210px] w-[150px] items-center justify-center rounded-[14px] border-2 border-dashed border-da-line">
+          <span className="font-mono text-xs text-da-faint">area kartu</span>
+        </div>
+      </div>
+    );
+  }
+
+  const info = effectInfo(action.effect_type);
+  const sign = action.effect_type === 'damage' ? '−' : '+';
+  const who = action.user_id === myId ? 'kamu' : action.name;
+  const targetLabel = action.target_user_id === myId ? 'kamu' : action.target_name;
+  const summary = action.effect_type === 'damage'
+    ? `${targetLabel}: −${action.value} HP`
+    : action.effect_type === 'heal' ? `${targetLabel}: +${action.value} HP` : `${targetLabel}: +${action.value} shield`;
+
+  return (
+    <div className="relative flex flex-col items-center gap-2" key={key}>
+      <div className="ba-card-in relative">
+        {action.card_info ? (
+          <GameCard card={action.card_info} size="sm" style={{ opacity: 0.95 }} />
+        ) : (
+          <CardBack size="sm" />
+        )}
+        <span
+          className="ba-wobble absolute -right-24 top-4 font-display text-[44px] font-extrabold leading-none"
+          style={{ color: action.correct ? COLORS.yellow : info.color, textShadow: `0 4px 0 ${COLORS.ink}` }}
         >
-          <div className="flex items-center gap-4 min-w-0">
-            <div
-              className="w-[56px] h-[56px] shrink-0 flex items-center justify-center text-lg font-bold"
-              style={{ border: `2px solid ${C.cyan}`, color: C.cyan, fontFamily: FONT_MONO }}
+          {sign}{action.value}
+        </span>
+        {action.correct && (
+          <span className="ba-wobble absolute -right-28 top-16"><Tag color={COLORS.yellow} outlined>KRITIKAL ×{CRIT_MULTIPLIER}</Tag></span>
+        )}
+      </div>
+      <Chip className="text-[11px]">kartu terakhir ({who}) · {summary}</Chip>
+    </div>
+  );
+}
+
+function HandFan({ hand, ram, canPlay, wide, onPlay, selectedId }) {
+  const n = hand.length;
+  if (n === 0) {
+    return <p className="py-10 text-center font-mono text-xs text-da-dim">Tidak ada kartu di tangan.</p>;
+  }
+
+  return (
+    <div className="flex items-end justify-center" style={{ minHeight: wide ? 280 : 200 }}>
+      {hand.map((card, i) => {
+        const offset = i - (n - 1) / 2;
+        const tooExpensive = Number(card.cost) > Number(ram);
+        return (
+          <div
+            key={card.inventory_id}
+            className="relative transition-transform duration-200"
+            style={{
+              transform: `rotate(${offset * 6}deg) translateY(${Math.abs(offset) * 14}px)`,
+              margin: wide ? '0 6px' : '0 -6px',
+              zIndex: selectedId === card.inventory_id ? 10 : 1,
+            }}
+          >
+            {canPlay && tooExpensive && (
+              <span className="absolute -top-4 left-1/2 z-10 -translate-x-1/2 rotate-6"><Tag color={COLORS.pink} outlined>RAM kurang</Tag></span>
+            )}
+            <GameCard
+              card={card}
+              size={wide ? 'md' : 'xs'}
+              interactive={canPlay && !tooExpensive}
+              disabled={!canPlay || tooExpensive}
+              selected={selectedId === card.inventory_id}
+              onClick={() => onPlay(card)}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function TurnOrder({ order, players, currentId, myId }) {
+  const byId = Object.fromEntries(players.map((p) => [p.user_id, p]));
+  const others = players.filter((p) => p.user_id !== myId);
+  const eliminated = players.filter((p) => p.is_eliminated).map((p) => p.user_id);
+  const ids = [...order, ...eliminated.filter((id) => !order.includes(id))];
+
+  return (
+    <div className="flex items-center gap-1.5 rounded-[10px] border-2 border-da-line bg-da-panel px-2.5 py-1.5" aria-label="Urutan giliran">
+      <span className="mr-1 font-mono text-[11px] text-da-muted">urutan:</span>
+      {ids.map((id, i) => {
+        const p = byId[id];
+        if (!p) return null;
+        const active = id === currentId;
+        return (
+          <React.Fragment key={id}>
+            {i > 0 && <span className="text-[10px] text-da-faint">›</span>}
+            <span
+              className="flex size-7 items-center justify-center rounded-[7px] border-2 font-display text-[11px] font-extrabold"
+              style={{
+                background: p.is_eliminated ? COLORS.line : id === myId ? COLORS.cyan : avatarColor(others.indexOf(p)),
+                color: p.is_eliminated ? COLORS.dim : COLORS.ink,
+                borderColor: active ? COLORS.yellow : COLORS.ink,
+                boxShadow: active ? `0 0 0 2px ${COLORS.yellow}66` : 'none',
+              }}
+              title={p.name}
             >
-              {playerName.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-end justify-between gap-2">
-                <h2 className="text-lg font-bold uppercase tracking-wider truncate" style={{ fontFamily: FONT_DISPLAY, color: C.text }}>
-                  {playerName}
-                </h2>
-                <span className="text-sm shrink-0" style={{ color: C.cyan, fontFamily: FONT_MONO }}>
-                  {game.hp.player}/{MAX_HP}
+              {initials(p.name)}
+            </span>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ================= Modal trivia ================= */
+
+function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit, feedback, onContinue, busy }) {
+  const firstOption = useRef(null);
+  useEffect(() => { firstOption.current?.focus(); }, [question?.id]);
+
+  const options = Object.entries(question?.options || {});
+  const result = feedback?.result;
+  const answered = Boolean(result);
+  const correctLetter = result?.correct_answer;
+  const base = Number(card?.attack ?? 0);
+  const boosted = Math.round(base * CRIT_MULTIPLIER);
+  const info = effectInfo(card?.effect_type);
+  const sign = card?.effect_type === 'damage' ? '−' : '+';
+
+  const barColor = answered ? (result.correct ? COLORS.green : COLORS.pink) : COLORS.yellow;
+  const barWidth = answered ? 100 : Math.max(0, Math.min(100, ((secondsLeft ?? TURN_SECONDS) / TURN_SECONDS) * 100));
+
+  return (
+    <div className="ba-fade fixed inset-0 z-40 flex items-center justify-center bg-[#0a0c1a]/70 p-4 backdrop-blur-[2px]">
+      <div role="dialog" aria-modal="true" aria-labelledby="trivia-title" className="ba-rise w-full max-w-[740px]">
+        <Panel className="flex flex-col gap-4 rounded-[20px] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {question?.category && <CategoryBadge category={question.category} />}
+              {card && (
+                <span className="inline-flex items-center gap-2 rounded-[10px] border-2 border-da-line bg-da-inset px-2 py-1">
+                  <span className="flex size-5 items-center justify-center rounded-full border-2 border-da-ink bg-da-cyan font-display text-[11px] font-extrabold text-da-ink">{card.cost}</span>
+                  <span className="font-body text-sm font-bold text-da-text">{card.name}</span>
+                  <EffectBadge type={card.effect_type} value={card.attack} className="text-[10px]" />
                 </span>
-              </div>
-              <div className="mt-1">
-                <HpBar value={game.hp.player} color={C.cyan} shake={game.hit?.side === 'player' ? game.hit.n : 0} />
-              </div>
-              <div className="flex items-center gap-2 mt-2 min-h-[22px]">
-                <ShieldBadge value={game.shield.player} />
-              </div>
+              )}
             </div>
+            <span className="font-mono text-lg font-bold" style={{ color: answered ? COLORS.dim : (secondsLeft ?? 99) <= 10 ? COLORS.pink : COLORS.yellow }}>
+              {answered ? 'selesai' : formatTime(secondsLeft)}
+            </span>
           </div>
 
-          <div className="flex justify-center gap-3 flex-wrap">
-            {activeDeck.length === 0 && (
-              <p className="text-sm" style={{ color: C.muted }}>
-                Deck kosong.{' '}
-                <button onClick={() => navigate('/deck')} className="underline cursor-pointer" style={{ color: C.cyan }}>Atur deck</button>
-              </p>
-            )}
-            {activeDeck.map((card, i) => {
-              const isSel = card.id === selectedId;
-              const color = RARITY[card.rarity] || RARITY[3];
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-da-inset">
+            <div className="h-full rounded-full transition-[width] duration-300 ease-linear" style={{ width: `${barWidth}%`, background: barColor }} />
+          </div>
+
+          <h2 id="trivia-title" className="font-display text-xl font-extrabold leading-snug text-da-text sm:text-[22px]">
+            {question?.question || 'Jawab soal untuk menjalankan kartu.'}
+          </h2>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {options.map(([letter, text], i) => {
+              const isPicked = picked === letter;
+              const isCorrect = answered && letter === correctLetter;
+              const isWrongPick = answered && isPicked && !result.correct;
+              const faded = answered && !isCorrect && !isWrongPick;
+
+              let border = COLORS.ink;
+              let bg = COLORS.panel2;
+              let keyBg = COLORS.inset;
+              let keyColor = COLORS.muted;
+              if (isCorrect) { border = COLORS.green; bg = '#1b3a2c'; keyBg = COLORS.green; keyColor = COLORS.ink; }
+              else if (isWrongPick) { border = COLORS.pink; bg = '#3a1b2c'; keyBg = COLORS.pink; keyColor = COLORS.ink; }
+              else if (isPicked) { border = COLORS.cyan; keyBg = COLORS.cyan; keyColor = COLORS.ink; }
+
               return (
                 <button
-                  key={card.id}
-                  onClick={() => phase === 'player' && setSelectedId(card.id)}
-                  disabled={phase !== 'player'}
-                  title={`${card.name} (tombol ${i + 1})`}
-                  className="w-[124px] text-left p-[3px] transition-transform duration-200 enabled:cursor-pointer enabled:hover:-translate-y-2 disabled:opacity-60"
-                  style={{
-                    transform: isSel ? 'translateY(-18px)' : undefined,
-                    outline: isSel ? `2px solid ${C.cyan}` : '2px solid transparent',
-                    outlineOffset: '2px',
-                  }}
+                  key={letter}
+                  ref={i === 0 ? firstOption : undefined}
+                  type="button"
+                  disabled={answered || busy}
+                  onClick={() => setPicked(letter)}
+                  className="flex min-h-[54px] cursor-pointer items-center gap-3 rounded-[12px] border-3 px-3 py-2 text-left transition-colors disabled:cursor-default"
+                  style={{ borderColor: border, background: bg, opacity: faded ? 0.55 : 1, boxShadow: isPicked && !answered ? `0 0 0 2px ${COLORS.cyan}55` : 'none' }}
+                  aria-pressed={isPicked}
                 >
-                  <div className="p-[2px]" style={{ background: color, boxShadow: isSel ? `0 0 18px ${color}55` : 'none' }}>
-                    <CardFace card={card} />
-                  </div>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] font-display text-sm font-extrabold" style={{ background: keyBg, color: keyColor }}>
+                    {letter}
+                  </span>
+                  <span className="min-w-0 flex-1 font-mono text-[15px] text-da-text">{text}</span>
+                  {isPicked && !answered && <Tag color={COLORS.cyan}>dipilih</Tag>}
+                  {isCorrect && <Tag color={COLORS.green}>{isPicked ? 'BENAR' : 'jawaban benar'}</Tag>}
+                  {isWrongPick && <Tag color={COLORS.pink}>jawabanmu</Tag>}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-col lg:items-end gap-2">
-            {selected && (
-              <p className="text-[11px] leading-snug lg:text-right" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-                {selected.name} · {selLabel} {selVal} → <span style={{ color: C.cyan }}>{critVal}</span> jika benar
-              </p>
-            )}
-            <button
-              onClick={openTrivia}
-              disabled={phase !== 'player' || !selected}
-              className="w-full lg:w-[180px] h-[51px] text-sm font-bold tracking-[0.2em] uppercase cursor-pointer transition-all hover:opacity-90 hover:shadow-[0_0_24px_rgba(0,240,255,0.35)] enabled:active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed"
-              style={{ background: C.cyan, color: '#05070E', fontFamily: FONT_DISPLAY }}
-            >
-              Serang
-            </button>
-            <p className="text-[10px] lg:text-right" style={{ color: C.dim, fontFamily: FONT_MONO }}>
-              1–5 pilih kartu · Enter serang
-            </p>
-          </div>
-        </section>
-      </div>
-
-      {/* ===== Modal trivia ===== */}
-      {trivia && (() => {
-        const answered = trivia.picked !== null;
-        const timedOut = trivia.picked === -1;
-        const q = trivia.question;
-        const letter = (i) => String.fromCharCode(65 + i);
-        const urgent = timeLeft <= 5 && !answered;
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(5,6,9,0.9)' }}>
-            <div
-              className="battle-in w-full max-w-[790px]"
-              style={{ background: C.panel, border: `1px solid ${C.cyan}`, boxShadow: `0 0 60px ${C.cyan}22` }}
-            >
-              {/* progress waktu */}
-              <div className="h-2" style={{ background: '#08090F' }}>
-                <div
-                  className="h-full"
-                  style={{
-                    width: `${(Math.max(timeLeft, 0) / TRIVIA_TIME) * 100}%`,
-                    background: urgent ? C.red : C.yellow,
-                    transition: answered ? 'none' : 'width 1s linear',
-                  }}
-                />
+          {!answered ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div>
+                <p className="font-mono text-xs font-bold text-da-green">
+                  Benar → efek ×{CRIT_MULTIPLIER} ({info.short} {base} → {boosted})
+                </p>
+                <p className="font-mono text-[10px] text-da-dim">waktu habis = dianggap salah · kunci dicek di server</p>
               </div>
-
-              <div className="p-6 md:p-8">
-                {/* header */}
-                <div className="flex items-center gap-3">
-                  <span
-                    className="px-2.5 py-1 text-xs font-bold uppercase"
-                    style={{ background: C.yellow, color: '#05070E', fontFamily: FONT_MONO }}
-                  >
-                    {q.category}
-                  </span>
-                  <span className="text-sm truncate" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-                    {selected?.name} · {selLabel} {selVal}
-                  </span>
-                  <span className="ml-auto text-xl" style={{ color: urgent ? C.red : C.yellow, fontFamily: FONT_MONO }}>
-                    00:{String(Math.max(timeLeft, 0)).padStart(2, '0')}
-                  </span>
-                </div>
-
-                <h3 className="mt-5 text-2xl font-bold" style={{ color: C.text }}>{q.q}</h3>
-
-                {q.code && (
-                  <pre
-                    className="mt-5 px-5 py-4 text-lg overflow-x-auto"
-                    style={{ background: '#08090F', border: `1px solid ${C.border}`, color: '#C084FC', fontFamily: FONT_MONO }}
-                  >
-                    {q.code}
-                  </pre>
-                )}
-
-                {/* opsi 2x2 */}
-                <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {q.options.map((opt, idx) => {
-                    const isAnswer = idx === q.answer;
-                    const isPicked = idx === trivia.picked;
-                    let border = C.border;
-                    let color = C.text;
-                    let bg = '#08090F';
-                    let opacity = 1;
-                    if (answered) {
-                      if (isAnswer) { border = C.cyan; color = C.cyan; bg = '#0F2E38'; }
-                      else if (isPicked) { border = C.red; color = '#FF4D7A'; bg = '#2A1226'; }
-                      else opacity = 0.4;
-                    }
-                    return (
-                      <button
-                        key={idx}
-                        onClick={() => answer(idx)}
-                        disabled={answered}
-                        className="flex items-center gap-4 px-4 py-3.5 text-left transition-colors enabled:cursor-pointer enabled:hover:border-[#00F0FF]"
-                        style={{ background: bg, border: `1px solid ${border}`, opacity }}
-                      >
-                        <span
-                          className="w-[34px] h-[34px] shrink-0 flex items-center justify-center text-sm font-bold"
-                          style={{ border: `1px solid ${color}`, color, fontFamily: FONT_DISPLAY }}
-                        >
-                          {letter(idx)}
-                        </span>
-                        <span className="text-lg" style={{ color, fontFamily: FONT_MONO }}>{opt}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* bawah: hint / hasil */}
-                {!answered ? (
-                  <p className="mt-6 text-sm text-center leading-relaxed" style={{ color: C.muted }} title="Tekan A–D untuk menjawab">
-                    Jawab benar untuk bonus {selWord.toLowerCase()} ×{CRIT_MULT} ({selVal} → {critVal}).{' '}
-                    {selType === 'DMG'
-                      ? 'Jawaban salah tetap menyerang dengan damage normal.'
-                      : `Jawaban salah tetap memberi ${selWord.toLowerCase()} normal.`}
-                  </p>
-                ) : (
-                  <div
-                    className="battle-in mt-6 p-6 flex flex-col sm:flex-row sm:items-center gap-5"
-                    style={{ border: `1px solid ${trivia.correct ? C.cyan : C.red}` }}
-                  >
-                    <div className="flex-1">
-                      <p
-                        className="text-3xl font-bold uppercase"
-                        style={{ fontFamily: FONT_DISPLAY, color: trivia.correct ? C.yellow : '#FF4D7A' }}
-                      >
-                        {trivia.correct ? `Critical ×${CRIT_MULT}` : timedOut ? 'Waktu Habis' : 'Kurang Tepat'}
-                      </p>
-                      <p className="mt-1 leading-relaxed" style={{ color: C.text }}>
-                        {trivia.correct ? (
-                          <>Benar! {selWord} {selVal} → {critVal}</>
-                        ) : (
-                          <>
-                            Jawaban benar: {letter(q.answer)}. {q.options[q.answer]}
-                            {q.explanation ? ` — ${q.explanation}` : ''}
-                            <br />
-                            {selWord} normal {Math.round(selVal * WRONG_MULT)}.
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    <button
-                      onClick={confirmTurn}
-                      className="px-9 py-4 text-sm font-bold tracking-[0.2em] uppercase cursor-pointer transition-opacity hover:opacity-90"
-                      style={{ background: C.cyan, color: '#05070E', fontFamily: FONT_DISPLAY }}
-                    >
-                      Lanjut ↵
-                    </button>
-                  </div>
-                )}
-              </div>
+              <Button variant="cta" onClick={onSubmit} disabled={!picked || busy}>
+                {busy ? 'Mengecek...' : 'Kunci jawaban'}
+              </Button>
             </div>
-          </div>
-        );
-      })()}
-
-      {/* ===== Hasil match ===== */}
-      {result && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-6 text-center" style={{ background: 'rgba(8,9,14,0.96)' }}>
-          <p className="battle-in text-xs tracking-[0.3em] uppercase" style={{ color: C.muted, fontFamily: FONT_MONO }}>
-            // Match selesai · {game.turn - 1} turn
-          </p>
-          <h2
-            className="battle-in mt-3 text-6xl md:text-7xl font-bold uppercase"
-            style={{ fontFamily: FONT_DISPLAY, color: result === 'win' ? C.cyan : C.red }}
-          >
-            {result === 'win' ? 'Menang' : 'Kalah'}
-          </h2>
-          <p className="battle-in mt-4 text-lg" style={{ color: C.muted }}>
-            vs {enemyName} · crit rate {game.moves ? Math.round((game.crits / game.moves) * 100) : 0}%
-          </p>
-          <p className="battle-in mt-2 text-2xl" style={{ color: C.yellow, fontFamily: FONT_MONO }}>
-            +{result === 'win' ? REWARD_WIN : REWARD_LOSE} G
-          </p>
-          <div className="mt-10 flex gap-4">
-            <button
-              onClick={() => navigate('/lobby')}
-              className="px-8 py-3.5 text-sm font-bold tracking-[0.2em] uppercase cursor-pointer hover:opacity-90"
-              style={{ background: C.cyan, color: '#05070E', fontFamily: FONT_DISPLAY }}
+          ) : (
+            <div
+              className="flex flex-wrap items-center gap-4 rounded-[14px] border-3 p-4"
+              style={{ borderColor: result.correct ? COLORS.green : COLORS.pink, background: result.correct ? '#1b3a2c' : '#3a1b2c' }}
+              role="status"
             >
-              Main Lagi
-            </button>
-            <button
-              onClick={() => navigate('/history')}
-              className="px-8 py-3.5 text-sm font-bold tracking-[0.2em] uppercase cursor-pointer hover:bg-[#00F0FF]/10"
-              style={{ border: `1px solid ${C.cyan}`, color: C.cyan, fontFamily: FONT_DISPLAY }}
-            >
-              Lihat Riwayat
-            </button>
-          </div>
-        </div>
-      )}
+              <div className="min-w-[200px] flex-1">
+                <p className="font-display text-lg font-extrabold" style={{ color: result.correct ? COLORS.green : COLORS.pink }}>
+                  {result.correct ? `Benar! Serangan kritikal ×${CRIT_MULTIPLIER}` : picked ? 'Kurang tepat — efek dasar' : 'Waktu habis — efek dasar'}
+                </p>
+                <p className="font-body text-sm text-da-text">
+                  {card?.name}: {info.short} {base}{result.correct ? ` → ${result.value}` : ` tetap ${result.value}`}.
+                  {result.target_eliminated && ' Target tereliminasi!'}
+                </p>
+              </div>
+              <span className="font-display text-4xl font-extrabold" style={{ color: result.correct ? COLORS.green : COLORS.pink }}>
+                {sign}{result.value}
+              </span>
+              <Button variant="cta" onClick={onContinue}>Lanjut →</Button>
+            </div>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }
 
-function ServerBattlePage({ roomCode, mode }) {
-  const navigate = useNavigate();
-  const { user = {}, checkRoom, playCard, answerQuestion, endTurn, surrender } = useGame();
-  const [state, setState] = useState(null);
-  const [question, setQuestion] = useState(null);
-  const [picked, setPicked] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+/* ================= Modal lain ================= */
 
-  const sync = async () => {
-    const latest = await checkRoom(roomCode);
-    setState(latest);
-    if (latest?.me?.pending && !question) setQuestion(latest.me.pending);
-    if (latest?.status === 'finished') setNotice('Pertandingan selesai.');
-    return latest;
-  };
+function ConfirmSurrender({ onCancel, onConfirm, busy }) {
+  return (
+    <div className="ba-fade fixed inset-0 z-50 flex items-center justify-center bg-[#0a0c1a]/70 p-4">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="surrender-title" className="ba-rise w-full max-w-[420px]">
+        <Panel className="flex flex-col gap-4 p-6 text-center">
+          <h2 id="surrender-title" className="font-display text-2xl font-extrabold text-da-text">Yakin menyerah?</h2>
+          <p className="font-body text-sm text-da-muted">Kamu langsung kalah dan tereliminasi dari match ini.</p>
+          <div className="flex justify-center gap-3">
+            <Button variant="ghost" onClick={onCancel} disabled={busy}>Batal</Button>
+            <Button variant="danger" onClick={onConfirm} disabled={busy} className="border-da-pink">Ya, menyerah</Button>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function ResultOverlay({ me, players, isTeam, onLobby, onHistory }) {
+  const won = Boolean(me?.is_winner);
+  const ffa = players.length > 2 && !isTeam;
+  const title = won ? 'VICTORY!' : 'DEFEAT';
+  const color = won ? COLORS.yellow : COLORS.pink;
+
+  return (
+    <div className="ba-fade fixed inset-0 z-50 flex items-center justify-center bg-[#0a0c1a]/75 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="result-title" className="ba-rise w-full max-w-[420px]">
+        <Panel className="flex flex-col items-center gap-4 rounded-[22px] p-8 text-center">
+          <Chip>{ffa ? `Free-For-All · ${players.length} pemain` : isTeam ? 'Tim 2v2' : 'Match 1v1'}</Chip>
+          <h2 id="result-title" className="ba-wobble font-display text-6xl font-extrabold leading-none" style={{ color, textShadow: `0 5px 0 ${COLORS.ink}`, transform: 'rotate(-2deg)' }}>
+            {title}
+          </h2>
+          {ffa && me?.placement && (
+            <Tag color={won ? COLORS.yellow : COLORS.panel2} textColor={won ? COLORS.ink : COLORS.text} outlined>
+              Peringkat #{me.placement} / {players.length}
+            </Tag>
+          )}
+          <p className="font-body text-base text-da-muted">
+            {won ? 'Semua lawan tumbang. Kerja bagus!' : 'HP-mu habis. Coba lagi dan jawab trivia lebih banyak!'}
+          </p>
+          <div className="mt-2 grid w-full grid-cols-2 gap-3">
+            <Button variant="cta" size="lg" className="text-lg" onClick={onLobby}>Main lagi</Button>
+            <Button variant="ghost" size="lg" className="text-lg" onClick={onHistory}>Riwayat</Button>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+/* ================= Halaman ================= */
+
+export default function BattlePage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, checkRoom, playCard, answerQuestion, endTurn, surrender, refreshUser, refreshHistory } = useGame();
+  const wide = useIsWide();
+
+  // Kode room dari Lobby, atau dari sessionStorage kalau halaman di-refresh
+  const roomCode = useMemo(() => {
+    const fromLobby = location.state?.roomCode;
+    if (fromLobby) {
+      try { sessionStorage.setItem(ROOM_KEY, fromLobby); } catch { /* abaikan */ }
+      return fromLobby;
+    }
+    try { return sessionStorage.getItem(ROOM_KEY); } catch { return null; }
+  }, [location.state]);
+
+  const [state, setState] = useState(null);
+  const stateRef = useRef(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [question, setQuestion] = useState(null); // { question, inventory_id, target_user_id }
+  const [picked, setPicked] = useState(null);
+  const [feedback, setFeedback] = useState(null); // { result, state }
+  const [targeting, setTargeting] = useState(null); // kartu yang sedang menunggu target
+  const [confirmSurrender, setConfirmSurrender] = useState(false);
+
+  const [fx, setFx] = useState([]);
+  const [shaking, setShaking] = useState({});
+  const [banner, setBanner] = useState(null);
+  const autoSubmitted = useRef(false);
+
+  // ----- Terapkan state baru + buat animasi dari perubahan HP/shield -----
+  const applyState = useCallback((next) => {
+    if (!next) return;
+    const prev = stateRef.current;
+    stateRef.current = next;
+    setState(next);
+    if (!prev || !next.players) return;
+
+    const newAction = actionKey(next.last_action) !== actionKey(prev.last_action) ? next.last_action : null;
+    const effects = [];
+    const shakes = {};
+
+    next.players.forEach((p) => {
+      const old = prev.players?.find((o) => o.user_id === p.user_id);
+      if (!old) return;
+      const loss = Math.max(0, old.hp - p.hp) + Math.max(0, old.shield - p.shield);
+      const healed = Math.max(0, p.hp - old.hp);
+      const shielded = Math.max(0, p.shield - old.shield);
+      const crit = Boolean(newAction?.correct && newAction.target_user_id === p.user_id);
+      const id = `${Date.now()}-${p.user_id}-${Math.random()}`;
+
+      if (loss > 0) { effects.push({ id, userId: p.user_id, text: `−${loss}`, color: crit ? COLORS.yellow : COLORS.pink, crit }); shakes[p.user_id] = true; }
+      if (healed > 0) effects.push({ id: `${id}-h`, userId: p.user_id, text: `+${healed}`, color: COLORS.green, crit });
+      if (shielded > 0) effects.push({ id: `${id}-s`, userId: p.user_id, text: `+${shielded}`, color: COLORS.cyan, crit });
+    });
+
+    if (effects.length) {
+      setFx((list) => [...list, ...effects]);
+      setTimeout(() => setFx((list) => list.filter((f) => !effects.includes(f))), 1400);
+    }
+    if (Object.keys(shakes).length) {
+      setShaking(shakes);
+      setTimeout(() => setShaking({}), 500);
+    }
+
+    if (next.status === 'ongoing' && prev.current_turn_user_id !== next.current_turn_user_id && next.current_turn_user_id) {
+      const mine = next.current_turn_user_id === next.me?.user_id;
+      const who = next.players.find((p) => p.user_id === next.current_turn_user_id)?.name;
+      setBanner({ id: Date.now(), text: mine ? 'Giliranmu!' : `Giliran ${who || 'lawan'}`, mine });
+      setTimeout(() => setBanner(null), 1400);
+    }
+  }, []);
+
+  // ----- Polling state match -----
+  const feedbackRef = useRef(null);
+  const checkRoomRef = useRef(checkRoom);
+  useEffect(() => {
+    feedbackRef.current = feedback;
+    checkRoomRef.current = checkRoom;
+  });
+  const playedAt = useRef(0);
 
   useEffect(() => {
+    if (!roomCode) return undefined;
     let alive = true;
-    const poll = async () => {
-      try {
-        const latest = await checkRoom(roomCode);
-        if (!alive) return;
-        setState(latest);
-        if (latest?.me?.pending) setQuestion((old) => old || latest.me.pending);
-      } catch (err) { if (alive) setError(err.message); }
+    let timer;
+
+    const nextDelay = () => {
+      const s = stateRef.current;
+      const botTurn = s?.mode === 'bot' && s?.status === 'ongoing' && s?.current_turn_user_id !== s?.me?.user_id;
+      return botTurn ? BOT_POLL_MS : POLL_MS;
     };
+
+    const poll = async () => {
+      if (!feedbackRef.current) { // tunggu pemain menekan "Lanjut" supaya animasinya terlihat
+        try {
+          const latest = await checkRoomRef.current(roomCode);
+          if (alive && !feedbackRef.current) {
+            applyState(latest);
+            if (latest?.me?.pending) {
+              setQuestion((old) => old || latest.me.pending);
+            } else if (Date.now() - playedAt.current > POLL_MS * 2) {
+              setQuestion(null); // soal sudah tidak ada di server (misalnya waktu giliran habis)
+            }
+          }
+        } catch (err) {
+          if (alive) setError(err.message);
+        }
+      }
+      if (alive) timer = setTimeout(poll, nextDelay());
+    };
+
     poll();
-    const timer = setInterval(poll, 2000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [roomCode]);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [roomCode, applyState]);
 
-  const hand = state?.me?.hand || [];
+  // Match selesai: perbarui gold & riwayat, room tidak disimpan lagi
+  useEffect(() => {
+    if (state?.status !== 'finished') return;
+    try { sessionStorage.removeItem(ROOM_KEY); } catch { /* abaikan */ }
+    refreshUser?.().catch(() => {});
+    refreshHistory?.().catch(() => {});
+  }, [state?.status, refreshUser, refreshHistory]);
+
+  useEffect(() => {
+    if (!error) return undefined;
+    const t = setTimeout(() => setError(''), 4000);
+    return () => clearTimeout(t);
+  }, [error]);
+
+  // ----- Data turunan -----
   const players = state?.players || [];
-  const myTurn = state?.current_turn_user_id === state?.me?.user_id;
-  const questionPayload = question?.question && typeof question.question === 'object' ? question.question : question;
-  const questionText = typeof question?.question === 'string' ? question.question : questionPayload?.question || questionPayload?.text;
-  const rawOptions = questionPayload?.options;
-  const options = Array.isArray(rawOptions) ? rawOptions : rawOptions && typeof rawOptions === 'object' ? Object.entries(rawOptions).map(([key, text]) => ({ key, text })) : [];
+  const myId = state?.me?.user_id ?? user?.id;
+  const me = players.find((p) => p.user_id === myId);
+  const myTeam = me?.team_group;
+  const isTeam = Boolean(state?.is_team_match);
+  const others = players.filter((p) => p.user_id !== myId);
+  const enemies = others.filter((p) => !isTeam || p.team_group !== myTeam);
+  const aliveEnemies = enemies.filter((p) => !p.is_eliminated);
+  const isFfa = players.length > 2;
+  const myTurn = state?.status === 'ongoing' && state?.current_turn_user_id === myId && !me?.is_eliminated;
+  const ram = state?.me?.ram ?? me?.ram ?? 0;
+  const hand = state?.me?.hand || [];
+  const secondsLeft = useSecondsLeft(state?.status === 'ongoing' ? state?.turn_deadline : null);
+  const canPlay = myTurn && !busy && !question && !targeting;
+  const questionCard = question ? hand.find((c) => c.inventory_id === question.inventory_id) || feedback?.card : null;
+  const turnPlayer = players.find((p) => p.user_id === state?.current_turn_user_id);
 
-  const play = async (card) => {
-    if (busy || !myTurn || question) return;
-    setBusy(true); setError('');
+  // ----- Aksi -----
+  const doPlay = async (card, targetUserId) => {
+    setBusy(true); setError(''); setTargeting(null);
     try {
-      const response = await playCard(roomCode, card.inventory_id || card.id);
-      setState(response);
-      setQuestion(response?.result?.question || response?.me?.pending || null);
+      playedAt.current = Date.now();
+      const response = await playCard(roomCode, card.inventory_id, targetUserId);
+      playedAt.current = Date.now();
+      applyState(response);
+      const q = response?.result?.question;
       setPicked(null);
-      if (!response?.result?.question && !response?.me?.pending) await sync();
-    } catch (err) { setError(err.message); }
-    finally { setBusy(false); }
+      setFeedback(null);
+      autoSubmitted.current = false;
+      setQuestion(q ? { question: q, inventory_id: card.inventory_id, target_user_id: response?.result?.target_user_id } : response?.me?.pending || null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const submitAnswer = async (answer) => {
-    if (busy || picked !== null) return;
-    setPicked(answer);
+  const onPlayCard = (card) => {
+    if (!canPlay || Number(card.cost) > Number(ram)) return;
+    if (card.effect_type === 'damage' && aliveEnemies.length > 1) {
+      setTargeting(card); // pilih target dulu (FFA / tim)
+      return;
+    }
+    doPlay(card);
+  };
+
+  const submitAnswer = useCallback(async (answer) => {
+    if (busy || feedbackRef.current) return;
     setBusy(true); setError('');
+    const card = stateRef.current?.me?.hand?.find((c) => c.inventory_id === question?.inventory_id);
     try {
       const response = await answerQuestion(roomCode, answer);
-      setState(response);
-      setNotice(response?.result?.correct ? 'Jawaban benar! Bonus serangan aktif.' : 'Jawaban belum tepat.');
-      setQuestion(null);
-      await sync();
-    } catch (err) { setError(err.message); setPicked(null); }
-    finally { setBusy(false); }
+      setFeedback({ result: response.result, state: response, card });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, question, answerQuestion, roomCode]);
+
+  // Waktu habis saat modal terbuka → kirim jawaban kosong (dianggap salah)
+  useEffect(() => {
+    if (question && !feedback && secondsLeft !== null && secondsLeft <= 1 && !autoSubmitted.current) {
+      autoSubmitted.current = true;
+      submitAnswer(null);
+    }
+  }, [question, feedback, secondsLeft, submitAnswer]);
+
+  const onContinue = () => {
+    const next = feedback?.state;
+    setFeedback(null);
+    setQuestion(null);
+    setPicked(null);
+    if (next) applyState(next);
   };
 
-  const finishTurn = async () => {
+  const onEndTurn = async () => {
     setBusy(true); setError('');
-    try { setState(await endTurn(roomCode)); await sync(); setNotice('Giliran diakhiri.'); }
+    try { applyState(await endTurn(roomCode)); }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   };
 
-  const leaveMatch = async () => {
-    if (window.confirm('Yakin ingin menyerah dari pertandingan?')) {
-      setBusy(true);
-      try { await surrender(roomCode); navigate('/history', { replace: true }); }
-      catch (err) { setError(err.message); setBusy(false); }
-    }
+  const onSurrender = async () => {
+    setBusy(true); setError('');
+    try { applyState(await surrender(roomCode)); setConfirmSurrender(false); }
+    catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   };
 
-  return (
-    <div className="min-h-screen text-white px-5 py-8" style={{ background: '#0A0C13' }}>
-      <div className="max-w-6xl mx-auto">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2A2E3E] pb-5">
-          <div><p className="text-xs tracking-[.2em] text-[#00F0FF]">// SERVER MATCH · {mode.toUpperCase()}</p><h1 className="text-3xl font-black tracking-wider" style={{ fontFamily: "'Orbitron', sans-serif" }}>ARENA BATTLE</h1><p className="text-xs text-[#8A90A6] mt-1">ROOM {roomCode}</p></div>
-          <button onClick={leaveMatch} disabled={busy || state?.status === 'finished'} className="border border-[#FF4D7A] text-[#FF4D7A] px-4 py-2 text-xs tracking-widest disabled:opacity-40">MENYERAH</button>
-        </header>
-        {error && <p role="alert" className="mt-4 text-sm text-[#FF6B6B]">{error}</p>}
-        {notice && <p className="mt-3 text-sm text-[#00F0FF]">{notice}</p>}
-        {!state ? <p className="py-16 text-center text-[#8A90A6]">Memuat state pertandingan...</p> : (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-              {players.map((player) => (
-                <section key={player.user_id} className="p-5 bg-[#12141E] border border-[#2A2E3E]">
-                  <div className="flex justify-between gap-3"><strong>{player.name}{player.user_id === user.id ? ' (KAMU)' : ''}</strong><span className="text-xs text-[#00F0FF]">RAM {player.ram}</span></div>
-                  <div className="mt-3 h-2 bg-[#08090F]"><div className="h-full bg-[#FF4D7A]" style={{ width: `${Math.max(0, player.hp)}%` }} /></div>
-                  <div className="flex justify-between mt-2 text-xs text-[#8A90A6]"><span>HP {player.hp}</span><span>SHIELD {player.shield}</span></div>
-                  {player.is_eliminated && <p className="mt-2 text-xs text-[#FF4D7A]">TERELIMINASI</p>}
-                </section>
-              ))}
-            </div>
-            <section className="mt-6 p-5 bg-[#12141E] border border-[#2A2E3E]">
-              <div className="flex flex-wrap justify-between gap-3"><h2 className="font-bold tracking-widest">TURN {state.turn_number || 1}</h2><span className={myTurn ? 'text-[#00F0FF]' : 'text-[#FFF000]'}>{myTurn ? 'GILIRAN KAMU' : 'MENUNGGU GILIRAN LAWAN'}</span></div>
-              <p className="mt-2 text-sm text-[#8A90A6]">Status: {state.status}</p>
-              {state.status === 'waiting' && <p className="mt-4 text-sm">Menunggu pemain lain bergabung ke room ini...</p>}
-              {state.status === 'finished' && <div className="mt-4"><p className="text-xl font-bold text-[#00F0FF]">MATCH SELESAI</p><button onClick={() => navigate('/history')} className="mt-3 px-4 py-2 bg-[#00F0FF] text-black font-bold">LIHAT RIWAYAT</button></div>}
-              {state.status === 'ongoing' && !question && <>
-                <h3 className="mt-5 text-sm text-[#8A90A6] tracking-widest">KARTU DI TANGAN ({hand.length})</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-3">
-                  {hand.map((card) => <button key={card.inventory_id} disabled={!myTurn || busy || Number(card.cost) > Number(state.me?.ram ?? 0)} onClick={() => play(card)} className="text-left p-3 border border-[#3B82F6] bg-[#08090F] disabled:opacity-40"><span className="text-xs text-[#FFC400]">{'★'.repeat(card.rarity || 3)}</span><strong className="block mt-2 text-sm">{card.name}</strong><span className="block mt-2 text-xs text-[#00F0FF]">ATK {card.attack} · RAM {card.cost}</span><span className="block mt-1 text-[10px] text-[#8A90A6]">{card.effect_type}</span></button>)}
-                </div>
-                {myTurn && <button onClick={finishTurn} disabled={busy} className="mt-5 px-5 py-3 border border-[#FFF000] text-[#FFF000] text-xs tracking-widest disabled:opacity-40">AKHIRI GILIRAN</button>}
-              </>}
-              {question && <div className="mt-5 p-5 border border-[#00F0FF] bg-[#08090F]"><p className="text-xs tracking-widest text-[#00F0FF]">TRIVIA CHECKPOINT</p><h3 className="mt-3 text-lg font-semibold">{questionText || 'Jawab pertanyaan untuk menyelesaikan aksi kartu.'}</h3><div className="grid sm:grid-cols-2 gap-2 mt-4">{options.map((option, index) => { const letter = String.fromCharCode(65 + index); const value = typeof option === 'string' ? letter : option.key || letter; const label = typeof option === 'string' ? option : option.text || option.label || option.answer; return <button key={letter} disabled={busy || picked !== null} onClick={() => submitAnswer(value)} className="p-3 text-left border border-[#2A2E3E] hover:border-[#00F0FF] disabled:opacity-50"><span className="text-[#00F0FF] mr-2">{letter}.</span>{label}</button>; })}</div></div>}
-            </section>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
+  const fxFor = (id) => fx.filter((f) => f.userId === id);
 
-export default function BattlePage() {
-  const location = useLocation();
-  const roomCode = location.state?.roomCode;
-  const mode = location.state?.mode === 'pvp' ? 'pvp' : 'bot';
-  if (roomCode) return <ServerBattlePage roomCode={roomCode} mode={mode} />;
-  return <LocalBattlePage location={location} />;
+  // ----- Tampilan -----
+  if (!roomCode) {
+    return (
+      <ArenaBackground>
+        <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+          <h1 className="font-display text-3xl font-extrabold">Belum ada match</h1>
+          <p className="text-da-muted">Buat atau masuk room dulu dari Lobby.</p>
+          <Button variant="cta" onClick={() => navigate('/lobby')}>Ke Lobby</Button>
+        </div>
+      </ArenaBackground>
+    );
+  }
+
+  const modeLabel = state?.mode === 'bot' ? 'vs AI Bot' : isTeam ? 'Tim 2v2' : isFfa ? `Free-For-All · ${players.length} pemain` : 'PvP 1v1';
+
+  return (
+    <ArenaBackground>
+      <style>{BATTLE_CSS}</style>
+
+      {/* ===== Bar atas ===== */}
+      <header className="relative z-10 mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-8">
+        <Chip>{modeLabel} · room {roomCode}</Chip>
+        <Panel className="flex items-center gap-3 rounded-[12px] px-4 py-1.5 shadow-[0_4px_0_0_#0a0c1a]">
+          <span className="font-mono text-[13px] font-bold text-da-dim">GILIRAN {state?.turn_number || '–'}</span>
+          {state?.status === 'ongoing' && (
+            myTurn
+              ? <span className="rounded-[8px] border-2 border-da-ink bg-da-cyan px-2.5 py-0.5 font-display text-base font-extrabold text-da-ink">Giliranmu</span>
+              : <span className="rounded-[8px] border-2 border-da-line bg-da-inset px-2.5 py-0.5 font-display text-base font-extrabold text-da-muted">{turnPlayer?.name || 'Lawan'}</span>
+          )}
+          <span className="font-mono text-lg font-bold" style={{ color: secondsLeft !== null && secondsLeft <= 10 ? COLORS.pink : COLORS.yellow }}>
+            {formatTime(secondsLeft)}
+          </span>
+        </Panel>
+        <Button variant="danger" size="sm" onClick={() => setConfirmSurrender(true)} disabled={busy || state?.status !== 'ongoing' || me?.is_eliminated}>
+          Menyerah
+        </Button>
+      </header>
+
+      {error && (
+        <div role="alert" className="ba-fade fixed left-1/2 top-16 z-[60] -translate-x-1/2 rounded-[12px] border-3 border-da-ink bg-da-pink px-4 py-2 font-body text-sm font-bold text-da-ink shadow-pop-sm">
+          {error}
+        </div>
+      )}
+
+      {!state ? (
+        <p className="py-32 text-center font-mono text-sm text-da-cyan">Memuat arena...</p>
+      ) : state.status === 'waiting' ? (
+        <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-24 text-center">
+          <h1 className="font-display text-3xl font-extrabold">Menunggu lawan...</h1>
+          <p className="text-da-muted">Bagikan kode room ini ke temanmu.</p>
+          <span className="rounded-[14px] border-3 border-da-ink bg-da-panel px-6 py-3 font-mono text-3xl font-bold tracking-[0.2em] text-da-cyan shadow-pop">{roomCode}</span>
+          <p className="font-mono text-xs text-da-dim">{players.length} / {state.max_players} pemain</p>
+        </div>
+      ) : (
+        <main className="relative mx-auto flex max-w-[1440px] flex-col gap-4 px-4 pb-8 lg:px-8">
+          {/* ===== Lawan ===== */}
+          <section className="flex flex-col items-center gap-3">
+            {isFfa && state.turn_order?.length > 0 && (
+              <TurnOrder order={state.turn_order} players={players} currentId={state.current_turn_user_id} myId={myId} />
+            )}
+            <div className={`flex w-full flex-wrap items-center justify-center gap-4 ${others.length > 1 ? '' : 'lg:pr-[220px]'}`}>
+              {others.map((p, i) => {
+                const teammate = isTeam && p.team_group === myTeam;
+                const targetable = Boolean(targeting) && !teammate && !p.is_eliminated;
+                return (
+                  <div key={p.user_id} className={others.length > 1 ? 'w-full sm:w-[calc(50%-8px)] lg:w-[330px]' : 'flex w-full max-w-[740px] items-center gap-6'}>
+                    <OpponentPanel
+                      player={p}
+                      index={i}
+                      compact={others.length > 1}
+                      isTurn={state.current_turn_user_id === p.user_id}
+                      isTeammate={teammate}
+                      targetable={targetable}
+                      isTarget={question?.target_user_id === p.user_id && !teammate}
+                      onTarget={(id) => targeting && doPlay(targeting, id)}
+                      fx={fxFor(p.user_id)}
+                      shaking={shaking[p.user_id]}
+                    />
+                    {others.length === 1 && <OpponentHand count={p.hand_count} />}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ===== Banner pilih target (FFA) ===== */}
+          {targeting && (
+            <div className="ba-rise mx-auto flex flex-wrap items-center justify-center gap-3 rounded-[14px] border-3 border-da-pink bg-da-panel px-5 py-3 shadow-pop">
+              <span className="font-display text-xl font-extrabold text-da-pink">Pilih target</span>
+              <span className="font-body text-sm text-da-text">untuk {targeting.name} ({effectInfo(targeting.effect_type).short} {targeting.attack}) · lalu jawab trivia</span>
+              <Button variant="ghost" size="sm" onClick={() => setTargeting(null)}>Batal</Button>
+            </div>
+          )}
+
+          {/* ===== Tengah: kartu terakhir + log ===== */}
+          <section className="grid items-start gap-4 lg:grid-cols-[1fr_288px]">
+            <div className="flex justify-center lg:pl-[288px]">
+              <PlayZone action={state.last_action} myId={myId} />
+            </div>
+            <BattleLog entries={state.log || []} myId={myId} isFfa={isFfa} />
+          </section>
+
+          <div className="h-0.5 w-full bg-da-line" aria-hidden />
+
+          {/* ===== Bawah: pemain, tangan, tumpukan ===== */}
+          <section className="grid items-end gap-6 lg:grid-cols-[360px_1fr_230px]">
+            <div className="order-2 lg:order-1">
+              {me && <PlayerPanel player={me} ram={ram} fx={fxFor(myId)} shaking={shaking[myId]} />}
+            </div>
+
+            <div className="order-1 flex flex-col items-center gap-2 lg:order-2">
+              <p className="font-mono text-xs text-da-dim">
+                {me?.is_eliminated ? 'Kamu sudah tereliminasi · menonton' : myTurn ? 'klik kartu → jawab trivia → efek diterapkan' : `menunggu giliran ${turnPlayer?.name || 'lawan'}...`}
+              </p>
+              <HandFan hand={hand} ram={ram} canPlay={canPlay} wide={wide} onPlay={onPlayCard} selectedId={targeting?.inventory_id ?? question?.inventory_id} />
+            </div>
+
+            <div className="order-3 flex flex-col items-center gap-3.5 lg:items-stretch">
+              <div className="flex justify-center gap-[18px]">
+                <CardPile count={me?.draw_count ?? 0} label="Draw pile" />
+                <CardPile count={me?.discard_count ?? 0} label="Discard" faded highlight={false} />
+              </div>
+              <p className="text-center font-mono text-[10px] text-da-dim">draw pile habis → discard dikocok ulang</p>
+              <Button variant="cta" size="lg" className="w-full max-w-[300px] lg:max-w-none" onClick={onEndTurn} disabled={!myTurn || busy || Boolean(question) || Boolean(targeting)}>
+                Akhiri giliran →
+              </Button>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* ===== Banner giliran ===== */}
+      {banner && (
+        <div key={banner.id} className="ba-banner pointer-events-none fixed left-1/2 top-1/2 z-30" aria-live="polite">
+          <span
+            className="block whitespace-nowrap rounded-[18px] border-3 border-da-ink px-8 py-3 font-display text-5xl font-extrabold shadow-pop-lg"
+            style={{ background: banner.mine ? COLORS.cyan : COLORS.panel, color: banner.mine ? COLORS.ink : COLORS.text }}
+          >
+            {banner.text}
+          </span>
+        </div>
+      )}
+
+      {/* ===== Modal ===== */}
+      {question && state?.status === 'ongoing' && (
+        <TriviaModal
+          question={question.question}
+          card={questionCard}
+          secondsLeft={secondsLeft}
+          picked={picked}
+          setPicked={setPicked}
+          onSubmit={() => submitAnswer(picked)}
+          feedback={feedback}
+          onContinue={onContinue}
+          busy={busy}
+        />
+      )}
+      {feedback && state?.status !== 'ongoing' && (
+        <TriviaModal question={question?.question} card={questionCard} secondsLeft={0} picked={picked} setPicked={() => {}} onSubmit={() => {}} feedback={feedback} onContinue={onContinue} busy={false} />
+      )}
+      {confirmSurrender && <ConfirmSurrender busy={busy} onCancel={() => setConfirmSurrender(false)} onConfirm={onSurrender} />}
+      {state?.status === 'finished' && !feedback && (
+        <ResultOverlay me={me} players={players} isTeam={isTeam} onLobby={() => navigate('/lobby')} onHistory={() => navigate('/history')} />
+      )}
+    </ArenaBackground>
+  );
 }

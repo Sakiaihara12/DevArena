@@ -11,9 +11,27 @@ use Illuminate\Validation\Rule;
 
 class CardController extends Controller
 {
-    public function index(): JsonResponse
+    /**
+     * Daftar kartu. Filter opsional: ?search=nama&rarity=5&effect_type=damage&per_page=10
+     */
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(Cards::query()->orderBy('id')->paginate(50));
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'rarity' => ['nullable', Rule::in([3, 4, 5])],
+            'effect_type' => ['nullable', Rule::in(Cards::EFFECT_TYPES)],
+            'per_page' => ['nullable', 'integer', 'between:1,100'],
+        ]);
+
+        return response()->json(
+            Cards::query()
+                ->when($request->search, fn ($q, $search) => $q->where('name', 'like', "%{$search}%"))
+                ->when($request->rarity, fn ($q, $rarity) => $q->where('rarity', $rarity))
+                ->when($request->effect_type, fn ($q, $type) => $q->where('effect_type', $type))
+                ->orderByDesc('rarity')
+                ->orderBy('name')
+                ->paginate((int) ($request->per_page ?? 50))
+        );
     }
 
     public function store(Request $request): JsonResponse

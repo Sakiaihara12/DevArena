@@ -1,9 +1,58 @@
 @import "tailwindcss";
 
+/* ===== Token UI v2 · Fun IT (dari Figma "00 · Design System v2") =====
+   Dipakai sebagai class Tailwind, contoh: bg-da-panel, text-da-cyan, border-da-ink, font-display */
+@theme {
+  --color-da-bg: #12162e;        /* latar halaman */
+  --color-da-panel: #1a1e3a;     /* panel, kartu */
+  --color-da-panel-2: #232849;   /* punggung kartu */
+  --color-da-inset: #0f1226;     /* inset / input / bar kosong */
+  --color-da-line: #2e3460;      /* garis tipis */
+  --color-da-ink: #0a0c1a;       /* outline tebal & bayangan */
+  --color-da-text: #eef1ff;      /* teks utama */
+  --color-da-muted: #a7aed6;     /* teks redup */
+  --color-da-dim: #8a90b8;       /* teks lebih redup */
+  --color-da-faint: #5e6590;     /* label kecil */
+  --color-da-cyan: #22d3ee;      /* aksi, pemain, shield */
+  --color-da-pink: #ff4d8d;      /* lawan, damage */
+  --color-da-yellow: #ffd23f;    /* CTA, gold, timer */
+  --color-da-green: #4ade80;     /* heal, HP pemain, online */
+  --color-da-r3: #3b82f6;        /* kartu 3★ */
+  --color-da-r4: #a855f7;        /* kartu 4★ */
+  --color-da-r5: #f5b700;        /* kartu 5★ */
+
+  --font-display: 'Baloo 2', 'Nunito', sans-serif;
+  --font-body: 'Nunito', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Bayangan "keras" khas v2: geser ke bawah tanpa blur */
+  --shadow-pop-sm: 0 3px 0 0 #0a0c1a;
+  --shadow-pop: 0 6px 0 0 #0a0c1a;
+  --shadow-pop-lg: 0 7px 0 0 #0a0c1a;
+}
+
 @layer base {
   body {
     font-family: 'JetBrains Mono', monospace;
     background-color: #070910;
     color: #ffffff;
   }
+}
+
+/* ===== Animasi dasar v2 (dipakai komponen di src/components/ui) ===== */
+@keyframes da-pop-in {
+  0% { transform: scale(0.92); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes da-pulse-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(34, 211, 238, 0); }
+}
+
+.da-pop-in { animation: da-pop-in 0.25s ease-out both; }
+.da-pulse-ring { animation: da-pulse-ring 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .da-pop-in, .da-pulse-ring { animation: none; }
 }
