@@ -43,7 +43,7 @@ class ProfileController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => $user->only(['id', 'name', 'email', 'gold', 'gems', 'avatar_url']),
+                'user' => $user->only(['id', 'name', 'email', 'gold', 'avatar_url']),
                 'stats' => [
                     'matches_played' => $played,
                     'wins' => $wins,

@@ -10,7 +10,7 @@ class UserController extends Controller
     public function index(): JsonResponse
     {
         $users = User::query()
-            ->select(['id', 'name', 'gold', 'gems', 'pity_counter'])
+            ->select(['id', 'name', 'gold', 'pity_counter'])
             ->orderBy('id')
             ->paginate(50);
 

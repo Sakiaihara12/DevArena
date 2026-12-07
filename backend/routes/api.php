@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\DeckCardController;
+use App\Http\Controllers\DailyLoginController;
 use App\Http\Controllers\DeckController;
 use App\Http\Controllers\GachaController;
 use App\Http\Controllers\MatchController;
@@ -33,6 +34,10 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update']);
     Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar']);
     Route::delete('/profile/avatar', [ProfileController::class, 'deleteAvatar']);
+
+    Route::get('/daily', [DailyLoginController::class, 'index']);
+    Route::post('/daily/claim-all', [DailyLoginController::class, 'claimAll']);
+    Route::post('/daily/{day}/claim', [DailyLoginController::class, 'claim'])->whereNumber('day');
     Route::get('/leaderboard', [LeaderboardController::class, 'index']);
 
     Route::get('/users', [UserController::class, 'index']);
