@@ -10,6 +10,7 @@ import LobbyPage from './pages/LobbyPage';
 import BattlePage from './pages/BattlePage';
 import HistoryPage from './pages/HistoryPage';
 import LeaderboardPage from './pages/LeaderboardPage';
+import ProfilePage from './pages/ProfilePage';
 import UiKitPage from './pages/UiKitPage';
 import { AdminLayout } from './pages/admin/adminKit';
 import AdminLoginPage from './pages/admin/AdminLoginPage';
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/battle" element={<BattlePage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
