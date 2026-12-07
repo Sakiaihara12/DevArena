@@ -80,11 +80,6 @@ class BattleEngine
             'user_id' => $player->user_id,
             'ram' => $player->ram,
         ]);
-
-        // Giliran bot langsung dijalankan oleh server
-        if (Bot::isBot($player->user_id)) {
-            Bot::playTurn($match, $player);
-        }
     }
 
     /**
@@ -588,7 +583,7 @@ class BattleEngine
     public static function log(GameMatch $match, array $entry): void
     {
         $log = $match->battle_log ?? [];
-        $log[] = $entry + ['turn' => $match->turn_number, 'at' => now()->toIso8601String()];
+        $log[] = $entry + ['turn' => $match->turn_number, 'at' => now()->format('Y-m-d\TH:i:s.vP')];
 
         $match->battle_log = $log;
         $match->save();

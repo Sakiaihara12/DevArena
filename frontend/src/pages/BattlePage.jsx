@@ -24,6 +24,7 @@ const RAM_MAX = 5;
 const TURN_SECONDS = 60;
 const CRIT_MULTIPLIER = 1.2;
 const POLL_MS = 2000;
+const BOT_POLL_MS = 600; // saat giliran bot, supaya tiap aksinya cepat tampil
 const ROOM_KEY = 'devarena_room';
 
 // ===== Animasi khusus arena =====
@@ -611,27 +612,35 @@ export default function BattlePage() {
   useEffect(() => {
     if (!roomCode) return undefined;
     let alive = true;
+    let timer;
+
+    const nextDelay = () => {
+      const s = stateRef.current;
+      const botTurn = s?.mode === 'bot' && s?.status === 'ongoing' && s?.current_turn_user_id !== s?.me?.user_id;
+      return botTurn ? BOT_POLL_MS : POLL_MS;
+    };
 
     const poll = async () => {
-      if (feedbackRef.current) return; // tunggu pemain menekan "Lanjut" supaya animasinya terlihat
-      try {
-        const latest = await checkRoomRef.current(roomCode);
-        if (!alive || feedbackRef.current) return;
-        applyState(latest);
-        if (latest?.me?.pending) {
-          setQuestion((old) => old || latest.me.pending);
-        } else if (Date.now() - playedAt.current > POLL_MS * 2) {
-          // soal sudah tidak ada di server (misalnya waktu giliran habis)
-          setQuestion(null);
+      if (!feedbackRef.current) { // tunggu pemain menekan "Lanjut" supaya animasinya terlihat
+        try {
+          const latest = await checkRoomRef.current(roomCode);
+          if (alive && !feedbackRef.current) {
+            applyState(latest);
+            if (latest?.me?.pending) {
+              setQuestion((old) => old || latest.me.pending);
+            } else if (Date.now() - playedAt.current > POLL_MS * 2) {
+              setQuestion(null); // soal sudah tidak ada di server (misalnya waktu giliran habis)
+            }
+          }
+        } catch (err) {
+          if (alive) setError(err.message);
         }
-      } catch (err) {
-        if (alive) setError(err.message);
       }
+      if (alive) timer = setTimeout(poll, nextDelay());
     };
 
     poll();
-    const timer = setInterval(poll, POLL_MS);
-    return () => { alive = false; clearInterval(timer); };
+    return () => { alive = false; clearTimeout(timer); };
   }, [roomCode, applyState]);
 
   // Match selesai: perbarui gold & riwayat, room tidak disimpan lagi

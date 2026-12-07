@@ -146,6 +146,12 @@ class MatchController extends Controller
             $match->refresh();
         }
 
+        // Mode bot: tiap polling, bot jalan satu langkah (kalau sudah lewat jeda berpikirnya)
+        if ($match->mode === 'bot' && $match->status === GameMatch::STATUS_ONGOING) {
+            DB::transaction(fn () => Bot::step($this->lockedMatch($roomCode)));
+            $match->refresh();
+        }
+
         return response()->json(['data' => $this->present($match, $request->user()->id)]);
     }
 
