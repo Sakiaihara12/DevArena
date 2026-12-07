@@ -88,12 +88,12 @@ export default function NavbarV2() {
             <button
               type="button"
               onClick={() => setAccountOpen((v) => !v)}
-              className="flex size-10 cursor-pointer items-center justify-center rounded-[12px] border-2 border-da-ink bg-da-pink font-display text-base font-extrabold text-da-ink shadow-pop-sm"
+              className="flex size-10 cursor-pointer items-center justify-center overflow-hidden rounded-[12px] border-2 border-da-ink bg-da-pink font-display text-base font-extrabold text-da-ink shadow-pop-sm"
               aria-haspopup="menu"
               aria-expanded={accountOpen}
               aria-label="Menu akun"
             >
-              {initials(name)}
+              {user?.avatar_url ? <img src={user.avatar_url} alt="" className="size-full object-cover" /> : initials(name)}
             </button>
             {accountOpen && (
               <div role="menu" className="da-pop-in absolute right-0 top-12 w-56 rounded-[14px] border-3 border-da-ink bg-da-panel p-2 shadow-pop">
@@ -101,6 +101,14 @@ export default function NavbarV2() {
                   <p className="truncate font-display text-base font-extrabold">{name}</p>
                   <p className="font-mono text-xs text-da-muted sm:hidden">{gold} gold · {gems} gems</p>
                 </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setAccountOpen(false); navigate('/profile'); }}
+                  className="mt-1 w-full cursor-pointer rounded-[10px] px-3 py-2 text-left font-body text-sm font-bold text-da-text hover:bg-da-inset"
+                >
+                  Profil saya
+                </button>
                 <button
                   type="button"
                   role="menuitem"

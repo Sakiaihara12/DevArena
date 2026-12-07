@@ -145,10 +145,13 @@ export function Stars({ count = 3, color, className }) {
 
 /* ================= Pemain ================= */
 
-export function Avatar({ name, color = COLORS.cyan, size = 52, dimmed = false, className }) {
+export function Avatar({ name, src, color = COLORS.cyan, size = 52, dimmed = false, className }) {
+  const [broken, setBroken] = React.useState(false);
+  const showPhoto = src && !broken && !dimmed;
+
   return (
     <div
-      className={cx('flex shrink-0 items-center justify-center border-3 border-da-ink font-display font-extrabold text-da-ink shadow-pop-sm', className)}
+      className={cx('flex shrink-0 items-center justify-center overflow-hidden border-3 border-da-ink font-display font-extrabold text-da-ink shadow-pop-sm', className)}
       style={{
         width: size,
         height: size,
@@ -158,7 +161,11 @@ export function Avatar({ name, color = COLORS.cyan, size = 52, dimmed = false, c
         color: dimmed ? COLORS.dim : COLORS.ink,
       }}
     >
-      {initials(name)}
+      {showPhoto ? (
+        <img src={src} alt={`Foto profil ${name || ''}`} className="size-full object-cover" onError={() => setBroken(true)} />
+      ) : (
+        initials(name)
+      )}
     </div>
   );
 }

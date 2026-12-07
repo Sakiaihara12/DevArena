@@ -30,6 +30,9 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     });
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/profile', [ProfileController::class, 'show']);
+    Route::patch('/profile', [ProfileController::class, 'update']);
+    Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar']);
+    Route::delete('/profile/avatar', [ProfileController::class, 'deleteAvatar']);
     Route::get('/leaderboard', [LeaderboardController::class, 'index']);
 
     Route::get('/users', [UserController::class, 'index']);
