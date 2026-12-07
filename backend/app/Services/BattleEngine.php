@@ -53,7 +53,7 @@ class BattleEngine
 
         self::log($match, ['event' => 'match_started']);
 
-        self::beginTurn($match, $players->first());
+        self::beginTurn($match, self::seatOrder($match, $players)->first());
     }
 
     /**
@@ -321,7 +321,7 @@ class BattleEngine
      */
     private static function advanceTurn(GameMatch $match, $players): void
     {
-        $ordered = $players->values();
+        $ordered = self::seatOrder($match, $players);
         $count = $ordered->count();
         $currentIndex = $ordered->search(fn (MatchPlayer $p) => $p->user_id === $match->current_turn_user_id);
         $currentIndex = $currentIndex === false ? -1 : $currentIndex;
@@ -335,6 +335,35 @@ class BattleEngine
                 return;
             }
         }
+    }
+
+    /**
+     * Urutan giliran pemain. Match tim: anggota tim A dan B diselang-seling (A1, B1, A2, B2),
+     * supaya giliran selalu bergantian antar tim walaupun urutan masuk room acak.
+     */
+    public static function seatOrder(GameMatch $match, $players)
+    {
+        $players = $players->sortBy('id')->values();
+
+        if (! $match->is_team_match) {
+            return $players;
+        }
+
+        $teamA = $players->where('team_group', 'A')->values();
+        $teamB = $players->where('team_group', 'B')->values();
+        $order = collect();
+
+        for ($i = 0; $i < max($teamA->count(), $teamB->count()); $i++) {
+            if (isset($teamA[$i])) {
+                $order->push($teamA[$i]);
+            }
+
+            if (isset($teamB[$i])) {
+                $order->push($teamB[$i]);
+            }
+        }
+
+        return $order;
     }
 
     /**

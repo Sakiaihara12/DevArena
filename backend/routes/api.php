@@ -44,6 +44,7 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     Route::get('/decks', [DeckController::class, 'index']);
     Route::post('/decks', [DeckController::class, 'store']);
     Route::post('/decks/{id}/activate', [DeckController::class, 'activate']);
+    Route::delete('/decks/{id}', [DeckController::class, 'destroy']);
 
     Route::get('/deck-cards', [DeckCardController::class, 'index']);
     Route::post('/deck-cards', [DeckCardController::class, 'store']);

@@ -560,7 +560,7 @@ class MatchController extends Controller
 
     private function turnOrder(GameMatch $match, Collection $players): array
     {
-        $alive = $players->where('is_eliminated', false)->pluck('user_id')->values();
+        $alive = BattleEngine::seatOrder($match, $players)->where('is_eliminated', false)->pluck('user_id')->values();
         $start = $alive->search($match->current_turn_user_id);
 
         if ($start === false) {
