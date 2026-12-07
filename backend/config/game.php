@@ -43,4 +43,21 @@ return [
         'duplicates_needed' => 1, // atau pakai 1 kartu duplikat
         'attack_per_level' => 2,  // tiap naik level, attack +2
     ],
+
+    // Hadiah login harian. Siklus = minggu kalender Senin–Minggu (WIB).
+    // Hari ke-N terbuka pada hari ke-N minggu itu; hari yang terlewat masih bisa diklaim
+    // selama minggunya belum berganti. "card" = kartu acak dengan rarity minimal sekian
+    // (peluang sama dengan gacha, tapi TIDAK mengubah pity).
+    'daily' => [
+        'timezone' => 'Asia/Jakarta',
+        'rewards' => [
+            1 => ['gold' => 50],
+            2 => ['gold' => 70],
+            3 => ['card' => 3],
+            4 => ['gold' => 100],
+            5 => ['gold' => 120],
+            6 => ['card' => 3],
+            7 => ['gold' => 200, 'card' => 4], // minimal 4★
+        ],
+    ],
 ];

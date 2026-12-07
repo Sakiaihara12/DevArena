@@ -64,6 +64,25 @@ class Gacha
     }
 
     /**
+     * Kartu acak hadiah (misalnya login harian). Peluang rarity sama dengan gacha,
+     * minimal $minRarity, TANPA memotong gold dan TANPA mengubah pity.
+     */
+    public static function giftCard(int $userId, int $minRarity = 3): array
+    {
+        $card = self::randomCard(max(self::rollRarity(), $minRarity));
+
+        return [
+            'card_id' => $card->id,
+            'name' => $card->name,
+            'rarity' => $card->rarity,
+            'cost' => $card->cost,
+            'attack' => $card->attack,
+            'effect_type' => $card->effect_type,
+            'is_new' => self::addToInventory($userId, $card->id),
+        ];
+    }
+
+    /**
      * Mengacak rarity berdasarkan peluang di config/game.php.
      */
     private static function rollRarity(): int

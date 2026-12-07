@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useGame } from '../../context/GameContext';
 import { COLORS, initials } from './theme';
+import { DailyButton, DailyModal } from '../DailyRewards';
 
 // Navbar UI v2 (Figma "Navbar" di halaman v2). Dipakai semua halaman pemain yang sudah v2.
 const NAV_ITEMS = [
@@ -47,7 +48,6 @@ export default function NavbarV2() {
   }, [accountOpen]);
 
   const gold = Number(user?.gold ?? user?.bits ?? 0).toLocaleString('id-ID');
-  const gems = Number(user?.gems ?? 0).toLocaleString('id-ID');
   const name = user?.name || user?.username || 'Player';
 
   const onLogout = async () => {
@@ -75,13 +75,10 @@ export default function NavbarV2() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <DailyButton />
           <span className="hidden items-center gap-2 rounded-full border-2 border-da-line bg-da-inset py-[5px] pl-2 pr-3.5 sm:flex" title="Gold">
             <Coin color={COLORS.yellow} />
             <span className="font-mono text-sm font-bold">{gold}</span>
-          </span>
-          <span className="hidden items-center gap-2 rounded-full border-2 border-da-line bg-da-inset py-[5px] pl-2 pr-3.5 sm:flex" title="Gems">
-            <Coin color="#a855f7" />
-            <span className="font-mono text-sm font-bold">{gems}</span>
           </span>
 
           <div className="relative" ref={accountRef}>
@@ -99,7 +96,7 @@ export default function NavbarV2() {
               <div role="menu" className="da-pop-in absolute right-0 top-12 w-56 rounded-[14px] border-3 border-da-ink bg-da-panel p-2 shadow-pop">
                 <div className="border-b-2 border-da-line px-3 pb-2 pt-1">
                   <p className="truncate font-display text-base font-extrabold">{name}</p>
-                  <p className="font-mono text-xs text-da-muted sm:hidden">{gold} gold · {gems} gems</p>
+                  <p className="font-mono text-xs text-da-muted sm:hidden">{gold} gold</p>
                 </div>
                 <button
                   type="button"
@@ -140,6 +137,7 @@ export default function NavbarV2() {
           ))}
         </nav>
       )}
+      <DailyModal />
     </header>
   );
 }
