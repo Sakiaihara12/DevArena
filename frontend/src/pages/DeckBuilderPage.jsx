@@ -34,7 +34,7 @@ function FilterChip({ active, color, onClick, children }) {
 
 export default function DeckBuilderPage() {
   const navigate = useNavigate();
-  const { inventory = [], deckIds = [], decks = [], activeDeckId, toggleDeckCard, activateDeck, discardDraft, refreshDecks } = useGame();
+  const { inventory = [], deckIds = [], decks = [], activeDeckId, toggleDeckCard, clearDeck, activateDeck, discardDraft, refreshDecks } = useGame();
 
   const [query, setQuery] = useState('');
   const [rarity, setRarity] = useState(0);
@@ -81,18 +81,25 @@ export default function DeckBuilderPage() {
       setError('');
     } catch (err) {
       setError(err.message || 'Gagal mengubah deck.');
-      setClearing(false);
     } finally {
       setBusy(false);
     }
   };
 
-  // Kosongkan: lepas kartu satu per satu (menunggu tiap request selesai)
-  useEffect(() => {
-    if (!clearing || busy) return;
-    if (deckCards.length === 0) { setClearing(false); return; }
-    toggle(deckCards[0].id);
-  }, [clearing, busy, deckIds]);
+  // Kosongkan: semua kartu dilepas sekaligus lewat clearDeck (1 request + refresh), bukan satu per satu
+  const clear = async () => {
+    if (locked || count === 0) return;
+    setClearing(true);
+    setError('');
+    setSaved(false);
+    try {
+      await clearDeck();
+    } catch (err) {
+      setError(err.message || 'Gagal mengosongkan deck.');
+    } finally {
+      setClearing(false);
+    }
+  };
 
   const save = async () => {
     if (!ready || locked) return;
@@ -259,7 +266,7 @@ export default function DeckBuilderPage() {
             )}
 
             <div className="grid grid-cols-[auto_1fr] gap-3">
-              <Button variant="ghost" size="lg" className="text-base" onClick={() => setClearing(true)} disabled={locked || count === 0}>
+              <Button variant="ghost" size="lg" className="text-base" onClick={clear} disabled={locked || count === 0}>
                 {clearing ? 'Melepas...' : 'Kosongkan'}
               </Button>
               <Button variant="cta" size="lg" className="text-base" onClick={save} disabled={!ready || locked || !isDraft}>

@@ -52,7 +52,9 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     Route::get('/decks', [DeckController::class, 'index']);
     Route::post('/decks', [DeckController::class, 'store']);
     Route::post('/decks/{id}/activate', [DeckController::class, 'activate']);
+    Route::post('/decks/{id}/duplicate', [DeckController::class, 'duplicate']);
     Route::delete('/decks/{id}', [DeckController::class, 'destroy']);
+    Route::delete('/decks/{id}/cards', [DeckController::class, 'clear']);
 
     Route::get('/deck-cards', [DeckCardController::class, 'index']);
     Route::post('/deck-cards', [DeckCardController::class, 'store']);

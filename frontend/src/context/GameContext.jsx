@@ -196,16 +196,13 @@ export function GameProvider({ children }) {
 
       if (!active) throw new Error('Deck aktif belum tersedia.');
 
+      // Salin deck aktif jadi draft dalam 1 request (server menyalin semua kartunya sekaligus).
       // Nama "(Draft)" hanya sementara; saat disimpan, server mengembalikan nama deck aktif
-      draftName = `${(active.name || 'Main Deck').replace(' (Draft)', '')} (Draft)`;
-      const created = unwrap(
-        await request('/decks', {
-          method: 'POST',
-          body: { name: draftName },
-        })
-      );
+      const copy = await request(`/decks/${active.id}/duplicate`, { method: 'POST', body: {} });
+      const created = unwrap(copy);
 
       targetDeckId = created.id;
+      draftName = created.name;
 
       setDraftDeckId(targetDeckId);
       localStorage.setItem(
@@ -213,24 +210,7 @@ export function GameProvider({ children }) {
         String(targetDeckId)
       );
 
-      const activeCards = deckCards.filter(
-        (c) => Number(c.deck_id) === Number(activeDeckId)
-      );
-
-      for (const [index, card] of activeCards.entries()) {
-        await request('/deck-cards', {
-          method: 'POST',
-          body: {
-            deck_id: targetDeckId,
-            user_inventory_id: card.user_inventory_id,
-            slot: index + 1,
-          },
-        });
-      }
-
-      currentCards = rows(await request('/deck-cards')).filter(
-        (c) => Number(c.deck_id) === Number(targetDeckId)
-      );
+      currentCards = copy.cards || [];
     } else {
       currentCards = deckCards.filter(
         (c) => Number(c.deck_id) === Number(targetDeckId)
@@ -312,6 +292,27 @@ export function GameProvider({ children }) {
     await refreshDecks();
   };
 
+  // Mengosongkan deck yang sedang diedit dalam 1–2 request.
+  // - Sudah ada draft  → DELETE /decks/{draft}/cards (hapus semua kartu sekaligus)
+  // - Masih deck aktif → buat draft baru yang kosong (tanpa menyalin 15 kartu lalu menghapusnya lagi)
+  const clearDeck = async () => {
+    if (draftDeckId) {
+      await request(`/decks/${draftDeckId}/cards`, { method: 'DELETE' });
+    } else {
+      const active = decks.find((d) => Number(d.id) === Number(activeDeckId));
+      if (!active) throw new Error('Deck aktif belum tersedia.');
+
+      const draftName = `${(active.name || 'Main Deck').replace(' (Draft)', '')} (Draft)`;
+      const created = unwrap(await request('/decks', { method: 'POST', body: { name: draftName } }));
+
+      setDraftDeckId(created.id);
+      localStorage.setItem('devarena_draft_deck_id', String(created.id));
+    }
+
+    // Ambil ulang /decks dan /deck-cards (paralel); draft dipulihkan dari localStorage
+    await refreshDecks();
+  };
+
   // Membatalkan draft: hapus deck draft, kembali ke deck aktif
   const discardDraft = async () => {
     if (!draftDeckId) return;
@@ -359,7 +360,7 @@ export function GameProvider({ children }) {
     user, setUser, inventory, allCards, deckIds, activeDeck: savedActiveDeckCards, editingDeck: editingDeckCards, decks, deckCards, activeDeckId: editingDeckId,
     history, lastMatch, ready, gachaInfo, apiRequest: request,
     login, register, logout, refreshUser, refreshInventory, refreshDecks, refreshHistory, refreshGameData,
-    pullGacha, loadGachaInfo, upgradeCard, toggleDeckCard, activateDeck, discardDraft,
+    pullGacha, loadGachaInfo, upgradeCard, toggleDeckCard, clearDeck, activateDeck, discardDraft,
     createRoom, startBot, joinRoom, checkRoom, cancelRoom, playCard, answerQuestion, endTurn, surrender,
     recordMatch: refreshHistory,
   };
