@@ -86,10 +86,11 @@ function describeLog(entry, myId, isFfa) {
   if (entry.effect_type === 'damage') {
     const target = isFfa && entry.target_name ? ` ${entry.target_user_id === myId ? 'kamu' : entry.target_name}` : '';
     effect = `→${target} −${entry.value}`;
-  } else if (entry.effect_type === 'heal') {
-    effect = `+${entry.value} HP`;
   } else {
-    effect = `+${entry.value} shield`;
+    const ally = entry.target_user_id && entry.target_user_id !== entry.user_id
+      ? ` → ${entry.target_user_id === myId ? 'kamu' : entry.target_name}`
+      : '';
+    effect = entry.effect_type === 'heal' ? `+${entry.value} HP${ally}` : `+${entry.value} shield${ally}`;
   }
 
   const mine = entry.user_id === myId;
@@ -116,6 +117,7 @@ function FloatingNumbers({ items }) {
 function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable, isTarget, onTarget, fx, shaking }) {
   const out = player.is_eliminated;
   const hpColor = isTeammate ? COLORS.green : COLORS.pink;
+  const targetColor = isTeammate ? COLORS.green : COLORS.pink; // rekan = target heal/shield, lawan = target serangan
   const Root = targetable ? 'button' : 'div';
 
   return (
@@ -127,7 +129,7 @@ function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable,
         targetable && 'cursor-pointer hover:-translate-y-1',
         shaking && 'ba-shake',
       ].filter(Boolean).join(' ')}
-      aria-label={targetable ? `Serang ${player.name}` : undefined}
+      aria-label={targetable ? `${isTeammate ? 'Pilih' : 'Serang'} ${player.name}` : undefined}
     >
       <Panel
         className={[
@@ -135,7 +137,7 @@ function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable,
           compact ? 'px-4 py-3' : 'py-3.5 pl-[18px] pr-5',
           out && 'opacity-50',
         ].filter(Boolean).join(' ')}
-        style={isTarget || targetable ? { borderColor: COLORS.pink, boxShadow: `0 0 0 3px ${COLORS.pink}55, 0 7px 0 0 ${COLORS.ink}` } : isTurn ? { boxShadow: `0 0 0 3px ${COLORS.yellow}88, 0 7px 0 0 ${COLORS.ink}` } : undefined}
+        style={isTarget || targetable ? { borderColor: targetColor, boxShadow: `0 0 0 3px ${targetColor}55, 0 7px 0 0 ${COLORS.ink}` } : isTurn ? { boxShadow: `0 0 0 3px ${COLORS.yellow}88, 0 7px 0 0 ${COLORS.ink}` } : undefined}
       >
         <Avatar name={player.name} color={isTeammate ? COLORS.green : avatarColor(index)} size={compact ? 44 : 64} dimmed={out} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -164,7 +166,7 @@ function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable,
         </div>
       </Panel>
       {isTarget && (
-        <span className="absolute -top-3 right-4 rotate-3"><Tag color={COLORS.pink} outlined>◎ TARGET</Tag></span>
+        <span className="absolute -top-3 right-4 rotate-3"><Tag color={targetColor} outlined>◎ TARGET</Tag></span>
       )}
       <FloatingNumbers items={fx} />
     </Root>
@@ -511,7 +513,9 @@ function ResultOverlay({ me, players, isTeam, onLobby, onHistory }) {
             </Tag>
           )}
           <p className="font-body text-base text-da-muted">
-            {won ? 'Semua lawan tumbang. Kerja bagus!' : 'HP-mu habis. Coba lagi dan jawab trivia lebih banyak!'}
+            {isTeam
+              ? won ? 'Tim lawan tumbang. Kerja sama yang bagus!' : 'Semua anggota timmu tumbang. Coba lagi bareng rekanmu!'
+              : won ? 'Semua lawan tumbang. Kerja bagus!' : 'HP-mu habis. Coba lagi dan jawab trivia lebih banyak!'}
           </p>
           <div className="mt-2 grid w-full grid-cols-2 gap-3">
             <Button variant="cta" size="lg" className="text-lg" onClick={onLobby}>Main lagi</Button>
@@ -666,6 +670,8 @@ export default function BattlePage() {
   const others = players.filter((p) => p.user_id !== myId);
   const enemies = others.filter((p) => !isTeam || p.team_group !== myTeam);
   const aliveEnemies = enemies.filter((p) => !p.is_eliminated);
+  const aliveAllies = isTeam ? others.filter((p) => p.team_group === myTeam && !p.is_eliminated) : [];
+  const supportTargeting = Boolean(targeting) && targeting.effect_type !== 'damage';
   const isFfa = players.length > 2;
   const myTurn = state?.status === 'ongoing' && state?.current_turn_user_id === myId && !me?.is_eliminated;
   const ram = state?.me?.ram ?? me?.ram ?? 0;
@@ -697,8 +703,10 @@ export default function BattlePage() {
 
   const onPlayCard = (card) => {
     if (!canPlay || Number(card.cost) > Number(ram)) return;
-    if (card.effect_type === 'damage' && aliveEnemies.length > 1) {
-      setTargeting(card); // pilih target dulu (FFA / tim)
+    // Pilih target dulu: serangan saat lawan > 1 (FFA / tim), heal/shield saat masih ada rekan hidup (tim)
+    const needsTarget = card.effect_type === 'damage' ? aliveEnemies.length > 1 : aliveAllies.length > 0;
+    if (needsTarget) {
+      setTargeting(card);
       return;
     }
     doPlay(card);
@@ -813,7 +821,7 @@ export default function BattlePage() {
             <div className={`flex w-full flex-wrap items-center justify-center gap-4 ${others.length > 1 ? '' : 'lg:pr-[220px]'}`}>
               {others.map((p, i) => {
                 const teammate = isTeam && p.team_group === myTeam;
-                const targetable = Boolean(targeting) && !teammate && !p.is_eliminated;
+                const targetable = Boolean(targeting) && !p.is_eliminated && (supportTargeting ? teammate : !teammate);
                 return (
                   <div key={p.user_id} className={others.length > 1 ? 'w-full sm:w-[calc(50%-8px)] lg:w-[330px]' : 'flex w-full max-w-[740px] items-center gap-6'}>
                     <OpponentPanel
@@ -823,7 +831,7 @@ export default function BattlePage() {
                       isTurn={state.current_turn_user_id === p.user_id}
                       isTeammate={teammate}
                       targetable={targetable}
-                      isTarget={question?.target_user_id === p.user_id && !teammate}
+                      isTarget={question?.target_user_id === p.user_id}
                       onTarget={(id) => targeting && doPlay(targeting, id)}
                       fx={fxFor(p.user_id)}
                       shaking={shaking[p.user_id]}
@@ -837,9 +845,17 @@ export default function BattlePage() {
 
           {/* ===== Banner pilih target (FFA) ===== */}
           {targeting && (
-            <div className="ba-rise mx-auto flex flex-wrap items-center justify-center gap-3 rounded-[14px] border-3 border-da-pink bg-da-panel px-5 py-3 shadow-pop">
-              <span className="font-display text-xl font-extrabold text-da-pink">Pilih target</span>
+            <div
+              className="ba-rise mx-auto flex flex-wrap items-center justify-center gap-3 rounded-[14px] border-3 bg-da-panel px-5 py-3 shadow-pop"
+              style={{ borderColor: supportTargeting ? COLORS.green : COLORS.pink }}
+            >
+              <span className="font-display text-xl font-extrabold" style={{ color: supportTargeting ? COLORS.green : COLORS.pink }}>
+                {supportTargeting ? 'Pilih rekan' : 'Pilih target'}
+              </span>
               <span className="font-body text-sm text-da-text">untuk {targeting.name} ({effectInfo(targeting.effect_type).short} {targeting.attack}) · lalu jawab trivia</span>
+              {supportTargeting && (
+                <Button size="sm" onClick={() => doPlay(targeting)}>Diri sendiri</Button>
+              )}
               <Button variant="ghost" size="sm" onClick={() => setTargeting(null)}>Batal</Button>
             </div>
           )}

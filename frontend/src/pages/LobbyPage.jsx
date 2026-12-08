@@ -14,7 +14,7 @@ const MODES = [
   { key: 'bot', icon: 'bot()', color: COLORS.green, title: 'Latihan vs AI Bot', tag: 'MVP', desc: 'Langsung mulai. Lawan bot, cocok untuk latihan trivia.' },
   { key: 'pvp', icon: '1v1', color: COLORS.cyan, title: 'PvP 1v1', tag: 'MVP', desc: 'Buat room lalu bagikan kode, atau gabung ke room teman.' },
   { key: 'ffa', icon: 'ffa', color: '#a855f7', title: 'Free-For-All', tag: 'BONUS', desc: '3–4 pemain saling serang. Pilih target tiap serangan.' },
-  { key: 'team', icon: '2v2', color: COLORS.pink, title: 'Tim 2v2', tag: 'SEGERA', desc: 'Dua tim, heal & shield bisa ke teman satu tim.', disabled: true },
+  { key: 'team', icon: '2v2', color: COLORS.pink, title: 'Tim 2v2', tag: 'BONUS', desc: 'Dua tim, heal & shield bisa ke teman satu tim.' },
 ];
 
 const STEPS = [
@@ -31,7 +31,26 @@ function WaitingRoom({ room, myId, onCancel, onStart, busy }) {
   const players = room.players || [];
   const slots = Array.from({ length: room.max_players || 2 }, (_, i) => players[i] || null);
   const full = room.status !== 'waiting';
-  const modeLabel = room.max_players > 2 ? `Free-For-All ${room.max_players} pemain` : 'PvP 1v1';
+  const modeLabel = room.is_team_match ? 'Tim 2v2' : room.max_players > 2 ? `Free-For-All ${room.max_players} pemain` : 'PvP 1v1';
+  const myTeam = players.find((p) => p.user_id === myId)?.team_group;
+
+  const renderSlot = (p, i) => (p ? (
+    <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[16px] border-3 border-da-ink bg-da-panel-2 px-4 py-3 shadow-pop-sm">
+      <Avatar name={p.name} color={p.user_id === myId ? COLORS.pink : avatarColor(i)} size={44} />
+      <div className="min-w-0">
+        <p className="truncate font-display text-base font-extrabold text-da-text">{p.name}{p.user_id === myId ? ' (kamu)' : ''}</p>
+        <p className="font-mono text-[11px] text-da-green">✓ siap{p.user_id === room.host_user_id ? ' · host' : ''}</p>
+      </div>
+    </div>
+  ) : (
+    <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[16px] border-2 border-dashed border-da-line px-4 py-3">
+      <span className="flex size-11 items-center justify-center rounded-[12px] border-2 border-da-line font-display font-extrabold text-da-dim">?</span>
+      <div>
+        <p className="font-display text-base font-extrabold text-da-dim">Slot kosong</p>
+        <p className="font-mono text-[11px] text-da-faint">menunggu...</p>
+      </div>
+    </div>
+  ));
 
   const copy = async () => {
     try {
@@ -63,30 +82,36 @@ function WaitingRoom({ room, myId, onCancel, onStart, busy }) {
             <Button onClick={copy}>{copied ? 'Tersalin ✓' : 'Salin kode'}</Button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            {slots.map((p, i) => (
-              <React.Fragment key={p?.user_id ?? `slot-${i}`}>
-                {i > 0 && <span className="font-display text-2xl font-extrabold text-da-yellow">vs</span>}
-                {p ? (
-                  <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[16px] border-3 border-da-ink bg-da-panel-2 px-4 py-3 shadow-pop-sm">
-                    <Avatar name={p.name} color={p.user_id === myId ? COLORS.pink : avatarColor(i)} size={44} />
-                    <div className="min-w-0">
-                      <p className="truncate font-display text-base font-extrabold text-da-text">{p.name}{p.user_id === myId ? ' (kamu)' : ''}</p>
-                      <p className="font-mono text-[11px] text-da-green">✓ siap{p.user_id === room.host_user_id ? ' · host' : ''}</p>
+          {room.is_team_match ? (
+            <div className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
+              {['A', 'B'].map((team, ti) => {
+                const members = players.filter((p) => p.team_group === team);
+                return (
+                  <React.Fragment key={team}>
+                    {ti > 0 && <span className="text-center font-display text-2xl font-extrabold text-da-yellow">vs</span>}
+                    <div className="flex flex-col gap-2">
+                      <p className="font-mono text-xs font-bold" style={{ color: team === myTeam ? COLORS.green : COLORS.pink }}>
+                        Tim {team}{team === myTeam ? ' · timmu' : ''}
+                      </p>
+                      {[0, 1].map((k) => {
+                        const p = members[k] || null;
+                        return <React.Fragment key={p?.user_id ?? `${team}-${k}`}>{renderSlot(p, players.indexOf(p))}</React.Fragment>;
+                      })}
                     </div>
-                  </div>
-                ) : (
-                  <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[16px] border-2 border-dashed border-da-line px-4 py-3">
-                    <span className="flex size-11 items-center justify-center rounded-[12px] border-2 border-da-line font-display font-extrabold text-da-dim">?</span>
-                    <div>
-                      <p className="font-display text-base font-extrabold text-da-dim">Slot kosong</p>
-                      <p className="font-mono text-[11px] text-da-faint">menunggu...</p>
-                    </div>
-                  </div>
-                )}
-              </React.Fragment>
-            ))}
-          </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {slots.map((p, i) => (
+                <React.Fragment key={p?.user_id ?? `slot-${i}`}>
+                  {i > 0 && <span className="font-display text-2xl font-extrabold text-da-yellow">vs</span>}
+                  {renderSlot(p, i)}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-[auto_1fr] gap-3">
             <Button variant="ghost" size="lg" className="text-base" onClick={onCancel} disabled={busy || full}>Batalkan</Button>
@@ -108,7 +133,7 @@ export default function LobbyPage() {
   const location = useLocation();
   const { user, apiRequest, startBot, joinRoom, checkRoom, cancelRoom, activeDeck = [], decks = [] } = useGame();
 
-  const initialMode = ['bot', 'pvp', 'ffa'].includes(location.state?.mode) ? location.state.mode : 'pvp';
+  const initialMode = ['bot', 'pvp', 'ffa', 'team'].includes(location.state?.mode) ? location.state.mode : 'pvp';
   const [mode, setMode] = useState(initialMode);
   const [ffaSize, setFfaSize] = useState(4);
   const [code, setCode] = useState('');
@@ -163,7 +188,9 @@ export default function LobbyPage() {
   const onCreate = () => run(async () => {
     const payload = await apiRequest('/matches', {
       method: 'POST',
-      body: { max_players: mode === 'ffa' ? ffaSize : 2 },
+      body: mode === 'team'
+        ? { max_players: 4, is_team_match: true }
+        : { max_players: mode === 'ffa' ? ffaSize : 2 },
     });
     setRoom(payload?.data ?? payload);
   });
@@ -249,7 +276,7 @@ export default function LobbyPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-2xl font-extrabold text-da-text">{selected.title}</h2>
               <div className="flex flex-wrap gap-2">
-                <Chip className="bg-da-inset">{mode === 'ffa' ? '3–4 pemain' : mode === 'bot' ? '1 lawan bot' : '2 pemain'}</Chip>
+                <Chip className="bg-da-inset">{mode === 'ffa' ? '3–4 pemain' : mode === 'team' ? '4 pemain · 2 tim' : mode === 'bot' ? '1 lawan bot' : '2 pemain'}</Chip>
                 <Chip className="bg-da-inset">giliran bergantian</Chip>
                 <Chip className="bg-da-inset">60 dtk / giliran</Chip>
               </div>
@@ -266,7 +293,11 @@ export default function LobbyPage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="flex flex-col gap-4 rounded-[16px] border-2 border-da-line bg-da-inset p-5">
                   <h3 className="font-display text-lg font-extrabold text-da-text">Buat room</h3>
-                  <p className="font-body text-sm text-da-muted">Kamu jadi host. Kode room muncul dan bisa dibagikan ke lawan.</p>
+                  <p className="font-body text-sm text-da-muted">
+                    {mode === 'team'
+                      ? 'Kamu jadi host di Tim A. Pemain yang gabung otomatis dibagi rata ke Tim A dan Tim B.'
+                      : 'Kamu jadi host. Kode room muncul dan bisa dibagikan ke lawan.'}
+                  </p>
                   {mode === 'ffa' && (
                     <div className="flex gap-2" role="radiogroup" aria-label="Jumlah pemain">
                       {[3, 4].map((n) => (

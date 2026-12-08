@@ -15,19 +15,49 @@ const cx = (...classes) => classes.filter(Boolean).join(' ');
 
 /* ================= Latar halaman ================= */
 
-// Latar gelap v2 + cahaya pink di atas dan cyan di bawah (seperti arena di Figma)
+// Simbol kode yang melayang di latar. Posisinya tetap (tidak diacak) supaya tidak "lompat" tiap render.
+// c = warna aksen (tanpa c = garis samar), desktop = hanya tampil di layar lebar.
+const BG_GLYPHS = [
+  { t: '</>', x: '8%', y: '15%', s: 76, r: -12, c: COLORS.cyan, d: 0 },
+  { t: '{ }', x: '90%', y: '12%', s: 66, r: 10, d: 2 },
+  { t: '>_', x: '80%', y: '47%', s: 58, r: -6, c: COLORS.yellow, d: 4, desktop: true },
+  { t: '=>', x: '7%', y: '58%', s: 62, r: 8, d: 1 },
+  { t: '[ ]', x: '44%', y: '88%', s: 54, r: -4, d: 3, desktop: true },
+  { t: '&&', x: '88%', y: '82%', s: 60, r: 14, c: COLORS.pink, d: 5 },
+  { t: '#', x: '30%', y: '5%', s: 50, r: 18, d: 2.5, desktop: true },
+  { t: '::', x: '64%', y: '20%', s: 44, r: -10, d: 6, desktop: true },
+  { t: '( )', x: '8%', y: '91%', s: 56, r: -14, d: 3.5 },
+  { t: '!=', x: '57%', y: '64%', s: 42, r: 6, d: 1.5, desktop: true },
+];
+
+// Latar arena v2: cahaya pink/cyan/ungu yang bergerak pelan, grid "blueprint", dan simbol kode melayang.
+// Layer-nya fixed, jadi tetap diam di belakang walaupun halaman di-scroll.
 export function ArenaBackground({ children, className }) {
   return (
     <div className={cx('relative min-h-screen overflow-hidden bg-da-bg font-body text-da-text', className)}>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(600px 420px at 50% -8%, rgba(255,77,141,0.16), transparent 70%),' +
-            'radial-gradient(760px 520px at 50% 108%, rgba(34,211,238,0.14), transparent 70%)',
-        }}
-      />
+      <div aria-hidden className="da-bg pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="da-bg-glow da-bg-glow-pink" />
+        <div className="da-bg-glow da-bg-glow-cyan" />
+        <div className="da-bg-glow da-bg-glow-violet" />
+        <div className="da-bg-grid absolute inset-0" />
+        {BG_GLYPHS.map((g) => (
+          <span
+            key={g.t}
+            className={cx('da-bg-glyph absolute font-display font-extrabold leading-none', g.desktop && 'hidden lg:block')}
+            style={{
+              left: g.x,
+              top: g.y,
+              fontSize: `clamp(28px, 4.5vw, ${g.s}px)`,
+              '--r': `${g.r}deg`,
+              '--stroke': g.c ? `${g.c}59` : COLORS.line,
+              animationDelay: `-${g.d}s`,
+            }}
+          >
+            {g.t}
+          </span>
+        ))}
+        <div className="da-bg-vignette absolute inset-0" />
+      </div>
       <div className="relative">{children}</div>
     </div>
   );

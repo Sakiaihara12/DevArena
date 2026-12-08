@@ -34,7 +34,7 @@ function FilterChip({ active, color, onClick, children }) {
 
 export default function DeckBuilderPage() {
   const navigate = useNavigate();
-  const { inventory = [], deckIds = [], decks = [], activeDeckId, toggleDeckCard, activateDeck, refreshDecks } = useGame();
+  const { inventory = [], deckIds = [], decks = [], activeDeckId, toggleDeckCard, activateDeck, discardDraft, refreshDecks } = useGame();
 
   const [query, setQuery] = useState('');
   const [rarity, setRarity] = useState(0);
@@ -43,6 +43,7 @@ export default function DeckBuilderPage() {
   const [busy, setBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
 
@@ -53,7 +54,7 @@ export default function DeckBuilderPage() {
     .sort((a, b) => (a.cost - b.cost) || (b.rarity - a.rarity));
   const count = deckCards.length;
   const ready = count === DECK_SIZE;
-  const locked = busy || saving || clearing;
+  const locked = busy || saving || clearing || discarding;
   const editing = decks.find((d) => Number(d.id) === Number(activeDeckId));
   const isDraft = editing && !editing.is_active;
 
@@ -104,6 +105,20 @@ export default function DeckBuilderPage() {
       setError(err.message || 'Gagal menyimpan deck.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const discard = async () => {
+    if (!isDraft || locked) return;
+    setDiscarding(true);
+    setError('');
+    setSaved(false);
+    try {
+      await discardDraft();
+    } catch (err) {
+      setError(err.message || 'Gagal membatalkan perubahan.');
+    } finally {
+      setDiscarding(false);
     }
   };
 
@@ -251,6 +266,16 @@ export default function DeckBuilderPage() {
                 {saving ? 'Menyimpan...' : !isDraft && ready ? 'Tersimpan ✓' : 'Simpan deck'}
               </Button>
             </div>
+            {isDraft && (
+              <button
+                type="button"
+                onClick={discard}
+                disabled={locked}
+                className="cursor-pointer self-center font-body text-sm font-bold text-da-muted underline-offset-4 hover:text-da-pink hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {discarding ? 'Membatalkan...' : 'Batalkan perubahan (kembali ke deck aktif)'}
+              </button>
+            )}
           </Panel>
         </aside>
       </main>

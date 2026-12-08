@@ -189,16 +189,19 @@ export function GameProvider({ children }) {
   const toggleDeckCard = async (inventoryId) => {
     let targetDeckId = draftDeckId;
     let currentCards;
+    let draftName = 'Main Deck (Draft)';
 
     if (!targetDeckId) {
       const active = decks.find((d) => Number(d.id) === Number(activeDeckId));
 
       if (!active) throw new Error('Deck aktif belum tersedia.');
 
+      // Nama "(Draft)" hanya sementara; saat disimpan, server mengembalikan nama deck aktif
+      draftName = `${(active.name || 'Main Deck').replace(' (Draft)', '')} (Draft)`;
       const created = unwrap(
         await request('/decks', {
           method: 'POST',
-          body: { name: 'Main Deck (Draft)' },
+          body: { name: draftName },
         })
       );
 
@@ -283,7 +286,7 @@ export function GameProvider({ children }) {
           ...prev,
           {
             id: targetDeckId,
-            name: 'Main Deck (Draft)',
+            name: draftName,
             is_active: false,
           },
         ]
@@ -297,9 +300,23 @@ export function GameProvider({ children }) {
 
     if (!active) throw new Error('Deck belum tersedia.');
 
+    // Menyimpan draft: draft menggantikan deck aktif lama (deck lama & sisa draft dihapus server)
     await request(`/decks/${active.id}/activate`, {
       method: 'POST',
+      body: { replace: Boolean(draftDeckId) },
     });
+
+    setDraftDeckId(null);
+    localStorage.removeItem('devarena_draft_deck_id');
+
+    await refreshDecks();
+  };
+
+  // Membatalkan draft: hapus deck draft, kembali ke deck aktif
+  const discardDraft = async () => {
+    if (!draftDeckId) return;
+
+    await request(`/decks/${draftDeckId}`, { method: 'DELETE' });
 
     setDraftDeckId(null);
     localStorage.removeItem('devarena_draft_deck_id');
@@ -323,18 +340,26 @@ export function GameProvider({ children }) {
   const endTurn = async (code) => { const payload = await request(`/matches/${encodeURIComponent(code)}/end-turn`, { method: 'POST', body: {} }); return { ...unwrap(payload), result: payload.result }; };
   const surrender = async (code) => { const payload = await request(`/matches/${encodeURIComponent(code)}/surrender`, { method: 'POST', body: {} }); return { ...unwrap(payload), result: payload.result }; };
 
+  // Deck yang sedang diedit di Deck Builder (draft kalau ada, kalau tidak deck aktif)
   const editingDeckId = draftDeckId || activeDeckId;
-  const activeDeckCards = useMemo(() => {
-    const ids = deckCards.filter((c) => c.deck_id === editingDeckId).map((c) => Number(c.user_inventory_id));
+  const cardsOfDeck = useCallback((deckId) => {
+    if (!deckId) return [];
+    const ids = deckCards
+      .filter((c) => Number(c.deck_id) === Number(deckId))
+      .map((c) => Number(c.user_inventory_id));
     return inventory.filter((c) => ids.includes(Number(c.id)));
-  }, [deckCards, editingDeckId, inventory]);
-  const deckIds = activeDeckCards.map((c) => c.id);
+  }, [deckCards, inventory]);
+
+  const editingDeckCards = useMemo(() => cardsOfDeck(editingDeckId), [cardsOfDeck, editingDeckId]);
+  // Deck aktif yang tersimpan di server = deck yang dipakai bertanding (Lobby, Dashboard)
+  const savedActiveDeckCards = useMemo(() => cardsOfDeck(activeDeckId), [cardsOfDeck, activeDeckId]);
+  const deckIds = editingDeckCards.map((c) => c.id);
 
   const value = {
-    user, setUser, inventory, allCards, deckIds, activeDeck: activeDeckCards, decks, deckCards, activeDeckId: editingDeckId,
+    user, setUser, inventory, allCards, deckIds, activeDeck: savedActiveDeckCards, editingDeck: editingDeckCards, decks, deckCards, activeDeckId: editingDeckId,
     history, lastMatch, ready, gachaInfo, apiRequest: request,
     login, register, logout, refreshUser, refreshInventory, refreshDecks, refreshHistory, refreshGameData,
-    pullGacha, loadGachaInfo, upgradeCard, toggleDeckCard, activateDeck,
+    pullGacha, loadGachaInfo, upgradeCard, toggleDeckCard, activateDeck, discardDraft,
     createRoom, startBot, joinRoom, checkRoom, cancelRoom, playCard, answerQuestion, endTurn, surrender,
     recordMatch: refreshHistory,
   };
