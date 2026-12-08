@@ -111,6 +111,71 @@ class DeckController extends Controller
         return response()->json(['message' => 'Deck dihapus.']);
     }
 
+    /**
+     * Menyalin deck beserta seluruh kartunya menjadi draft baru (tidak aktif).
+     * Dipakai Deck Builder saat pemain pertama kali mengubah deck aktif:
+     * 1 request + 1 query INSERT ... SELECT, menggantikan 15 request POST /deck-cards satu per satu.
+     */
+    public function duplicate(Request $request, int $id): JsonResponse
+    {
+        $userId = $request->user()->id;
+        $source = DB::table('decks')->where('id', $id)->where('user_id', $userId)->first();
+
+        if (! $source) {
+            return response()->json(['message' => 'Deck tidak ditemukan.'], 404);
+        }
+
+        $draftId = DB::transaction(function () use ($userId, $source) {
+            $now = now();
+
+            $draftId = DB::table('decks')->insertGetId([
+                'user_id' => $userId,
+                'name' => self::cleanName($source->name).' (Draft)',
+                'is_active' => false,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            // Salin semua kartu sekaligus (slot & kartu sama, deck_id diganti ke draft)
+            DB::table('deck_cards')->insertUsing(
+                ['deck_id', 'user_inventory_id', 'slot', 'created_at', 'updated_at'],
+                DB::table('deck_cards')
+                    ->where('deck_id', $source->id)
+                    ->selectRaw('?, user_inventory_id, slot, ?, ?', [$draftId, $now, $now])
+            );
+
+            return $draftId;
+        });
+
+        return response()->json([
+            'data' => DB::table('decks')->where('id', $draftId)->first(),
+            'cards' => DB::table('deck_cards')->where('deck_id', $draftId)->orderBy('slot')->get(),
+        ], 201);
+    }
+
+    /**
+     * Mengosongkan semua kartu di deck yang tidak aktif (dipakai tombol "Kosongkan" di Deck Builder).
+     * Satu query DELETE, menggantikan cara lama yang melepas kartu satu per satu.
+     */
+    public function clear(Request $request, int $id): JsonResponse
+    {
+        $deck = DB::table('decks')->where('id', $id)->where('user_id', $request->user()->id)->first();
+
+        if (! $deck) {
+            return response()->json(['message' => 'Deck tidak ditemukan.'], 404);
+        }
+
+        if ($deck->is_active) {
+            return response()->json([
+                'message' => 'Deck aktif harus tetap berisi 15 kartu. Kosongkan lewat draft.',
+            ], 422);
+        }
+
+        $removed = DB::table('deck_cards')->where('deck_id', $id)->delete();
+
+        return response()->json(['message' => "{$removed} kartu dilepas dari deck."]);
+    }
+
     /** "Main Deck (Draft)" → "Main Deck" */
     private static function cleanName(string $name): string
     {
