@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import { ArenaBackground, Button, GameCard, Tag } from '../components/ui';
@@ -37,6 +37,39 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+
+  // ===== Easter egg: jalan rahasia ke login admin =====
+  // 1) klik judul "DEV ARENA" 5 kali dalam 3 detik, atau
+  // 2) ketik "sudo" di halaman ini (saat tidak sedang mengetik di form).
+  const [secret, setSecret] = useState(0);      // jumlah klik judul
+  const [granted, setGranted] = useState(false); // efek "akses diterima"
+  const clickTimer = useRef(null);
+  const typed = useRef('');
+
+  const openAdmin = () => {
+    if (granted) return;
+    setGranted(true);
+    setTimeout(() => navigate('/admin/login'), 900);
+  };
+
+  const onTitleClick = () => {
+    clearTimeout(clickTimer.current);
+    const next = secret + 1;
+    setSecret(next);
+    if (next >= 5) { setSecret(0); openAdmin(); return; }
+    clickTimer.current = setTimeout(() => setSecret(0), 3000);
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.key.length !== 1) return;
+      typed.current = (typed.current + e.key.toLowerCase()).slice(-4);
+      if (typed.current === 'sudo') openAdmin();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); clearTimeout(clickTimer.current); };
+  });
 
   useEffect(() => {
     if (ready && user) navigate('/dashboard', { replace: true });
@@ -84,7 +117,15 @@ export default function LoginPage() {
           <div className="flex flex-col gap-10 xl:flex-row xl:items-center xl:gap-6">
             <div className="flex flex-col gap-4">
               <span className="-rotate-2 self-start"><Tag color={COLORS.yellow} outlined className="text-xs">{'</>'} CARD BATTLE + TRIVIA</Tag></span>
-              <h1 className="font-display font-extrabold leading-[0.85]" style={{ textShadow: `0 7px 0 ${COLORS.ink}` }}>
+              <h1
+                className={`cursor-default select-none font-display font-extrabold leading-[0.85] transition-transform duration-100 ${secret >= 3 ? 'scale-[1.02]' : ''}`}
+                style={{
+                  textShadow: secret >= 3
+                    ? `3px 0 0 ${COLORS.pink}, -3px 0 0 ${COLORS.cyan}, 0 7px 0 ${COLORS.ink}`
+                    : `0 7px 0 ${COLORS.ink}`,
+                }}
+                onClick={onTitleClick}
+              >
                 <span className="block text-[88px] text-da-text sm:text-[110px]">DEV</span>
                 <span className="block text-[88px] text-da-cyan sm:text-[110px]">ARENA</span>
               </h1>
@@ -199,6 +240,12 @@ export default function LoginPage() {
           </p>
         </section>
       </main>
+
+      {granted && (
+        <div className="da-pop-in fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[12px] border-3 border-da-ink bg-da-inset px-5 py-3 font-mono text-sm text-da-green shadow-pop" role="status">
+          &gt; sudo access granted. membuka panel admin...
+        </div>
+      )}
     </ArenaBackground>
   );
 }

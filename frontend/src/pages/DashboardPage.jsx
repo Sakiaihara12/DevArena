@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import { ArenaBackground, Button, GameCard, MenuButton, Panel, Tag } from '../components/ui';
 import NavbarV2 from '../components/ui/NavbarV2';
+import { useDailyAutoOpen } from '../components/DailyRewards';
 import { COLORS } from '../components/ui/theme';
 
 // Dashboard v2: ringkasan pemain, preview deck aktif, pilih mode, tombol BATTLE!
@@ -25,6 +26,7 @@ function StatTile({ label, value, color = COLORS.text, children }) {
 }
 
 export default function DashboardPage() {
+  useDailyAutoOpen(); // pop-up hadiah harian muncul otomatis kalau belum diklaim
   const navigate = useNavigate();
   const { user, activeDeck = [], apiRequest, startBot, refreshDecks, refreshUser } = useGame();
   const [profile, setProfile] = useState(null);
