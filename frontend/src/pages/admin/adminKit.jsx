@@ -44,6 +44,7 @@ const MENU = [
   { to: '/admin/cards', icon: '[]', label: 'Kelola Kartu' },
   { to: '/admin/questions', icon: '??', label: 'Bank Soal' },
   { to: '/admin/players', icon: '@', label: 'Pemain' },
+  { to: '/admin/inbox', icon: '✉', label: 'Inbox' },
 ];
 
 const navClass = ({ isActive }) => [

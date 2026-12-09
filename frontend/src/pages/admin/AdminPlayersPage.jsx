@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Avatar, Chip, Panel, Tag } from '../../components/ui';
+import { Avatar, Button, Chip, Panel, Tag } from '../../components/ui';
 import { COLORS, avatarColor } from '../../components/ui/theme';
 import { AdminTitle, FilterChip, Modal, Pagination, SearchBox, adminRequest, timeAgo, useAdminList } from './adminKit';
+import SendMessageForm, { BOT_EMAIL } from './SendMessageForm';
 
 // Menu "Pemain": daftar pemain + rank PvP, klik untuk melihat detail.
+// Centang beberapa pemain (atau buka Detail) untuk mengirim hadiah ke inbox mereka.
 
 const SORTS = [
   { key: 'newest', label: 'Terbaru' },
@@ -32,19 +34,45 @@ function StatTile({ label, value, color = COLORS.text }) {
   );
 }
 
+function SentNotice({ message, onClose }) {
+  return (
+    <div className="da-pop-in flex flex-col items-center gap-4 py-4 text-center">
+      <span className="text-5xl" aria-hidden>✉</span>
+      <p className="font-display text-2xl font-extrabold text-da-green">{message}</p>
+      <p className="font-body text-sm text-da-muted">Pemain akan melihatnya di Inbox dan mengklaim koinnya sendiri.</p>
+      <Button onClick={onClose}>Selesai</Button>
+    </div>
+  );
+}
+
 function PlayerDetail({ playerId, onClose }) {
   const [player, setPlayer] = useState(null);
   const [error, setError] = useState('');
+  const [mode, setMode] = useState('detail'); // detail | send | sent
+  const [sentMessage, setSentMessage] = useState('');
 
   useEffect(() => {
     adminRequest(`/admin/players/${playerId}`).then((p) => setPlayer(p.data)).catch((err) => setError(err.message));
   }, [playerId]);
 
   return (
-    <Modal title={player ? player.name : 'Detail pemain'} eyebrow="players · detail" onClose={onClose} width={720}>
+    <Modal
+      title={player ? (mode === 'detail' ? player.name : `Kirim hadiah ke ${player.name}`) : 'Detail pemain'}
+      eyebrow={mode === 'detail' ? 'players · detail' : 'players · inbox'}
+      onClose={onClose}
+      width={720}
+    >
       {error && <p role="alert" className="rounded-[10px] border-2 border-da-pink px-3 py-2 text-sm text-da-pink">{error}</p>}
       {!player && !error && <p className="py-10 text-center font-mono text-sm text-da-cyan">memuat...</p>}
-      {player && (
+      {player && mode === 'send' && (
+        <SendMessageForm
+          recipients={[{ id: player.id, name: player.name }]}
+          onCancel={() => setMode('detail')}
+          onSent={(payload) => { setSentMessage(payload.message); setMode('sent'); }}
+        />
+      )}
+      {player && mode === 'sent' && <SentNotice message={sentMessage} onClose={() => setMode('detail')} />}
+      {player && mode === 'detail' && (
         <div className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center gap-4">
             <Avatar name={player.name} src={player.avatar_url} color={COLORS.cyan} size={72} />
@@ -59,6 +87,12 @@ function PlayerDetail({ playerId, onClose }) {
                 : <span className="font-body text-sm text-da-dim">belum pernah PvP</span>}
             </div>
           </div>
+
+          {player.email === BOT_EMAIL ? (
+            <p className="rounded-[12px] border-2 border-dashed border-da-line px-3.5 py-2.5 font-body text-sm text-da-dim">Ini akun AI Bot, tidak bisa menerima pesan.</p>
+          ) : (
+            <Button variant="cta" size="sm" className="self-start" onClick={() => setMode('send')}>✉ Kirim hadiah / pesan</Button>
+          )}
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatTile label="Gold" value={player.gold.toLocaleString('id-ID')} color={COLORS.yellow} />
@@ -104,8 +138,27 @@ export default function AdminPlayersPage() {
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState(null);
+  const [selected, setSelected] = useState({}); // id → { id, name }, tetap tersimpan walau pindah halaman
+  const [sendOpen, setSendOpen] = useState(false);
+  const [sentMessage, setSentMessage] = useState('');
 
   const { rows, meta, loading, error } = useAdminList('/admin/players', { search, sort, page, per_page: 10 });
+
+  const selectable = rows.filter((p) => p.email !== BOT_EMAIL);
+  const selectedList = Object.values(selected);
+  const allOnPage = selectable.length > 0 && selectable.every((p) => selected[p.id]);
+
+  const toggleOne = (p) => setSelected((prev) => {
+    const next = { ...prev };
+    if (next[p.id]) delete next[p.id]; else next[p.id] = { id: p.id, name: p.name };
+    return next;
+  });
+  const togglePage = () => setSelected((prev) => {
+    const next = { ...prev };
+    selectable.forEach((p) => { if (allOnPage) delete next[p.id]; else next[p.id] = { id: p.id, name: p.name }; });
+    return next;
+  });
+  const closeSend = () => { setSendOpen(false); setSentMessage(''); };
 
   return (
     <>
@@ -120,10 +173,21 @@ export default function AdminPlayersPage() {
 
       {error && <p role="alert" className="mb-4 rounded-[10px] border-2 border-da-pink px-3 py-2 text-sm text-da-pink">{error}</p>}
 
+      {selectedList.length > 0 && (
+        <div className="da-pop-in mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border-2 border-da-yellow bg-da-panel px-4 py-3">
+          <span className="font-body text-sm font-bold"><span className="text-da-yellow">{selectedList.length}</span> pemain dipilih</span>
+          <Button variant="cta" size="sm" onClick={() => setSendOpen(true)}>✉ Kirim hadiah</Button>
+          <button type="button" onClick={() => setSelected({})} className="cursor-pointer font-body text-xs font-bold text-da-muted hover:text-da-pink">Batal pilih</button>
+        </div>
+      )}
+
       <Panel flat className="overflow-x-auto rounded-[18px] p-4">
-        <table className="w-full min-w-[880px] border-separate border-spacing-y-1.5 text-left">
+        <table className="w-full min-w-[920px] border-separate border-spacing-y-1.5 text-left">
           <thead>
             <tr className="font-mono text-[10px] uppercase tracking-[0.08em] text-da-dim">
+              <th className="w-10 pl-3">
+                <input type="checkbox" checked={allOnPage} onChange={togglePage} disabled={!selectable.length} aria-label="Pilih semua pemain di halaman ini" className="size-4 cursor-pointer accent-[#22d3ee]" />
+              </th>
               <th className="px-3 py-2 font-bold">Pemain</th><th className="px-3 font-bold">Rank PvP</th><th className="px-3 font-bold">Gold</th>
               <th className="px-3 font-bold">Match</th><th className="px-3 font-bold">Win rate</th><th className="px-3 font-bold">Kartu</th>
               <th className="px-3 font-bold">Bergabung</th><th className="px-3 font-bold">Aksi</th>
@@ -131,15 +195,20 @@ export default function AdminPlayersPage() {
           </thead>
           <tbody>
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={8} className="py-10 text-center font-body text-sm text-da-dim">Tidak ada pemain.</td></tr>
+              <tr><td colSpan={9} className="py-10 text-center font-body text-sm text-da-dim">Tidak ada pemain.</td></tr>
             )}
             {rows.map((p, i) => (
-              <tr key={p.id} className={i % 2 === 0 ? 'bg-da-inset' : 'bg-da-panel-2/40'}>
-                <td className="rounded-l-[10px] px-3 py-2">
+              <tr key={p.id} className={selected[p.id] ? 'bg-[#2e2a17]' : i % 2 === 0 ? 'bg-da-inset' : 'bg-da-panel-2/40'}>
+                <td className="rounded-l-[10px] pl-3">
+                  {p.email === BOT_EMAIL
+                    ? <span className="font-mono text-[10px] text-da-faint" title="Akun AI Bot tidak bisa menerima pesan">–</span>
+                    : <input type="checkbox" checked={!!selected[p.id]} onChange={() => toggleOne(p)} aria-label={`Pilih ${p.name}`} className="size-4 cursor-pointer accent-[#22d3ee]" />}
+                </td>
+                <td className="px-3 py-2">
                   <span className="flex items-center gap-3">
                     <Avatar name={p.name} src={p.avatar_url} color={avatarColor(i)} size={36} />
                     <span className="min-w-0">
-                      <span className="block truncate font-body text-sm font-bold">{p.name}</span>
+                      <span className="flex items-center gap-1.5 truncate font-body text-sm font-bold">{p.name}{p.email === BOT_EMAIL && <Tag color={COLORS.panel2} textColor={COLORS.muted} className="text-[9px]">BOT</Tag>}</span>
                       <span className="block truncate font-mono text-[11px] text-da-dim">{p.email}</span>
                     </span>
                   </span>
@@ -168,6 +237,20 @@ export default function AdminPlayersPage() {
       </Panel>
 
       {openId && <PlayerDetail playerId={openId} onClose={() => setOpenId(null)} />}
+
+      {sendOpen && (
+        <Modal title="Kirim hadiah" eyebrow="players · inbox" onClose={closeSend} width={720}>
+          {sentMessage
+            ? <SentNotice message={sentMessage} onClose={closeSend} />
+            : (
+              <SendMessageForm
+                recipients={selectedList}
+                onCancel={closeSend}
+                onSent={(payload) => { setSentMessage(payload.message); setSelected({}); }}
+              />
+            )}
+        </Modal>
+      )}
     </>
   );
 }

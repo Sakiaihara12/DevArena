@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Admin;
 use App\Models\User;
+use App\Services\Bot;
 use Database\Seeders\QuestionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -166,6 +167,7 @@ class InboxApiTest extends TestCase
     {
         $alpha = User::factory()->create();
         $beta = User::factory()->create();
+        $bot = User::factory()->create(['name' => 'AI Bot', 'email' => Bot::EMAIL]); // tidak ikut menerima
 
         $this->send(['target' => 'all', 'gold' => 250, 'title' => 'Event Ulang Tahun'])
             ->assertCreated()
@@ -176,6 +178,7 @@ class InboxApiTest extends TestCase
         $this->inboxOf($alpha)->assertJsonCount(1, 'data.messages');
         $this->inboxOf($beta)->assertJsonCount(1, 'data.messages');
         $this->inboxOf($late)->assertJsonCount(0, 'data.messages');
+        $this->assertDatabaseMissing('inbox_recipients', ['user_id' => $bot->id]);
     }
 
     public function test_expired_reward_cannot_be_claimed(): void
@@ -203,6 +206,7 @@ class InboxApiTest extends TestCase
     public function test_only_admin_can_send_and_input_is_validated(): void
     {
         $alpha = User::factory()->create();
+        $bot = User::factory()->create(['name' => 'AI Bot', 'email' => Bot::EMAIL]);
 
         // Token pemain ditolak (dicek dulu sebelum token admin dipakai di test ini)
         Sanctum::actingAs($alpha);
@@ -216,6 +220,8 @@ class InboxApiTest extends TestCase
         $this->send(['target' => 'players'])
             ->assertUnprocessable()->assertJsonValidationErrors('user_ids');
         $this->send(['target' => 'players', 'user_ids' => [99999]])
+            ->assertUnprocessable()->assertJsonValidationErrors('user_ids.0');
+        $this->send(['target' => 'players', 'user_ids' => [$bot->id]])
             ->assertUnprocessable()->assertJsonValidationErrors('user_ids.0');
         $this->send(['target' => 'top'])
             ->assertUnprocessable()->assertJsonValidationErrors('top');

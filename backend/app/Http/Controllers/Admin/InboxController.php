@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Bot;
 use App\Services\Inbox;
 use App\Services\Leaderboard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /**
  * Admin mengirim pesan / hadiah koin ke inbox pemain.
@@ -17,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  * - players : pemain yang dipilih (satu atau beberapa), lewat user_ids
  * - top     : N pemain teratas di leaderboard PvP, lewat top
  * - all     : semua pemain yang sudah terdaftar SAAT pesan dikirim
+ *
+ * Akun AI Bot tidak pernah menerima pesan.
  */
 class InboxController extends Controller
 {
@@ -63,14 +67,14 @@ class InboxController extends Controller
             'expires_at' => ['nullable', 'date', 'after:now'],
             'target' => ['required', 'in:players,top,all'],
             'user_ids' => ['required_if:target,players', 'array', 'min:1', 'max:500'],
-            'user_ids.*' => ['integer', 'distinct', 'exists:users,id'],
+            'user_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')->whereNot('email', Bot::EMAIL)],
             'top' => ['required_if:target,top', 'integer', 'between:1,'.config('game.inbox.max_top')],
         ]);
 
         $userIds = match ($data['target']) {
             'players' => $data['user_ids'],
             'top' => Leaderboard::ranking()->take((int) $data['top'])->pluck('user_id')->all(),
-            'all' => User::query()->pluck('id')->all(),
+            'all' => User::query()->where('email', '!=', Bot::EMAIL)->pluck('id')->all(),
         };
 
         if (! $userIds) {
