@@ -2,11 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Button, Panel, Tag } from '../../components/ui';
 import { COLORS, initials } from '../../components/ui/theme';
+import { apiFetch } from '../../lib/api';
 
 // Bagian bersama panel admin: request API dengan token admin, layout + sidebar,
 // modal, dialog konfirmasi, dan pagination.
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/$/, '');
 const TOKEN_KEY = 'devarena_admin_token';
 const ADMIN_KEY = 'devarena_admin';
 
@@ -21,25 +21,9 @@ export const adminToken = {
   admin: () => { try { return JSON.parse(sessionStorage.getItem(ADMIN_KEY)) || {}; } catch { return {}; } },
 };
 
-export async function adminRequest(path, { method = 'GET', body, token = adminToken.get() } = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    method,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const payload = response.status === 204 ? {} : await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 401) adminToken.set(null);
-    const error = new Error(payload.message || `Request gagal (${response.status})`);
-    error.status = response.status;
-    error.errors = payload.errors || {};
-    throw error;
-  }
-  return payload;
+// Request admin: memakai token admin; token dihapus kalau server membalas 401 (sesi habis)
+export function adminRequest(path, { token = adminToken.get(), ...options } = {}) {
+  return apiFetch(path, { ...options, token, onUnauthorized: () => adminToken.set(null) });
 }
 
 export function timeAgo(value) {

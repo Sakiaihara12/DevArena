@@ -1,31 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-const GameContext = createContext(null);
-const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/$/, '');
-const tokenStore = {
-  get: () => sessionStorage.getItem('devarena_token'),
-  set: (value) => value ? sessionStorage.setItem('devarena_token', value) : sessionStorage.removeItem('devarena_token'),
-};
+import { apiFetch, playerToken } from '../lib/api';
 
-async function request(path, { method = 'GET', body, token = tokenStore.get() } = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    method,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(payload.message || `Request gagal (${response.status})`);
-    error.status = response.status;
-    error.errors = payload.errors || {};
-    throw error;
-  }
-  return payload;
-}
+const GameContext = createContext(null);
+const tokenStore = playerToken;
+
+const request = (path, { token = tokenStore.get(), ...options } = {}) => apiFetch(path, { ...options, token });
 
 const unwrap = (payload) => payload?.data ?? payload;
 const rows = (payload) => {
@@ -90,7 +70,6 @@ export function GameProvider({ children }) {
     const active = nextDecks.find((d) => d.is_active) || null;
     setActiveDeckId(active?.id ?? null);
 
-    // Pulihkan draft yang tersimpan
     const savedDraftId = Number(
       localStorage.getItem('devarena_draft_deck_id')
     );
@@ -196,8 +175,6 @@ export function GameProvider({ children }) {
 
       if (!active) throw new Error('Deck aktif belum tersedia.');
 
-      // Salin deck aktif jadi draft dalam 1 request (server menyalin semua kartunya sekaligus).
-      // Nama "(Draft)" hanya sementara; saat disimpan, server mengembalikan nama deck aktif
       const copy = await request(`/decks/${active.id}/duplicate`, { method: 'POST', body: {} });
       const created = unwrap(copy);
 
