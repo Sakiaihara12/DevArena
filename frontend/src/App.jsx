@@ -17,6 +17,8 @@ import AdminLoginPage from './pages/admin/AdminLoginPage';
 import AdminSummaryPage from './pages/admin/AdminSummaryPage';
 import AdminCardsPage from './pages/admin/AdminCardsPage';
 import AdminQuestionsPage from './pages/admin/AdminQuestionsPage';
+import AdminPlayersPage from './pages/admin/AdminPlayersPage';
+import AdminInboxPage from './pages/admin/AdminInboxPage';
 
 function ProtectedRoutes() {
   const { user, ready } = useGame();
@@ -36,6 +38,8 @@ export default function App() {
             <Route index element={<AdminSummaryPage />} />
             <Route path="cards" element={<AdminCardsPage />} />
             <Route path="questions" element={<AdminQuestionsPage />} />
+            <Route path="players" element={<AdminPlayersPage />} />
+            <Route path="inbox" element={<AdminInboxPage />} />
           </Route>
           <Route element={<ProtectedRoutes />}>
             <Route path="/dashboard" element={<DashboardPage />} />

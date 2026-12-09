@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\GameMatch;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Peringkat PvP. Dipakai halaman Leaderboard pemain dan panel admin (menu Pemain),
+ * supaya angka rank di kedua tempat selalu sama.
+ *
+ * Hanya match PvP yang sudah selesai yang dihitung (match lawan bot tidak).
+ * Urutan: menang terbanyak → win rate tertinggi → match paling sedikit → nama.
+ */
+class Leaderboard
+{
+    /**
+     * @return Collection<int, array{rank:int, user_id:int, name:string, matches_played:int, wins:int, losses:int, win_rate:int}>
+     */
+    public static function ranking(): Collection
+    {
+        return DB::table('match_players')
+            ->join('matches', 'matches.id', '=', 'match_players.match_id')
+            ->join('users', 'users.id', '=', 'match_players.user_id')
+            ->where('matches.status', GameMatch::STATUS_FINISHED)
+            ->where('matches.mode', 'pvp')
+            ->groupBy('users.id', 'users.name')
+            ->selectRaw('users.id as user_id, users.name, COUNT(*) as matches_played, SUM(CASE WHEN match_players.is_winner THEN 1 ELSE 0 END) as wins')
+            ->get()
+            ->map(function ($row) {
+                $played = (int) $row->matches_played;
+                $wins = (int) $row->wins;
+
+                return [
+                    'user_id' => (int) $row->user_id,
+                    'name' => $row->name,
+                    'matches_played' => $played,
+                    'wins' => $wins,
+                    'losses' => $played - $wins,
+                    'win_rate' => $played > 0 ? (int) round($wins / $played * 100) : 0,
+                ];
+            })
+            ->sort(fn (array $a, array $b) => [$b['wins'], $b['win_rate'], $a['matches_played'], $a['name']]
+                <=> [$a['wins'], $a['win_rate'], $b['matches_played'], $b['name']])
+            ->values()
+            ->map(fn (array $row, int $index) => ['rank' => $index + 1] + $row);
+    }
+}

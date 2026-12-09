@@ -43,6 +43,8 @@ const MENU = [
   { to: '/admin', icon: '::', label: 'Ringkasan', end: true },
   { to: '/admin/cards', icon: '[]', label: 'Kelola Kartu' },
   { to: '/admin/questions', icon: '??', label: 'Bank Soal' },
+  { to: '/admin/players', icon: '@', label: 'Pemain' },
+  { to: '/admin/inbox', icon: '✉', label: 'Inbox' },
 ];
 
 const navClass = ({ isActive }) => [
@@ -88,9 +90,6 @@ export function AdminLayout() {
             {({ isActive }) => <><MenuIcon active={isActive}>{m.icon}</MenuIcon>{m.label}</>}
           </NavLink>
         ))}
-        <span className="flex items-center gap-3 px-3 py-2.5 font-body text-[15px] font-bold text-da-faint" title="Belum tersedia">
-          <MenuIcon>@</MenuIcon>Pemain <Tag color={COLORS.line} textColor={COLORS.muted} className="text-[9px]">opsional</Tag>
-        </span>
       </nav>
       <div className={`${menuOpen ? 'flex' : 'hidden'} mt-4 items-center gap-2.5 rounded-[12px] border-2 border-da-line bg-da-inset p-2.5 lg:mt-auto lg:flex`}>
         <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border-2 border-da-ink bg-da-yellow font-display text-[13px] font-extrabold text-da-ink">{initials(admin.name || 'Admin')}</span>

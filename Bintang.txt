@@ -1,0 +1,75 @@
+Laporan Bintang - Panel Admin
+ 
+Fitur 1: Panel Pemain
+ 
+Admin sekarang punya menu "Pemain" di sidebar, di bawah Bank Soal.
+Di situ admin bisa lihat semua pemain yang terdaftar, lengkap dengan
+rank leaderboard PvP-nya. Rank-nya sama persis dengan yang muncul di
+halaman Leaderboard pemain. Pemain yang belum pernah main PvP tidak
+punya rank.
+ 
+Di tabel kelihatan nama, email, rank, gold, jumlah menang/kalah,
+win rate, jumlah kartu, dan tanggal daftar. Pemain bisa dicari lewat
+nama atau email, dan bisa diurutkan dari yang terbaru, gold terbanyak,
+atau nama.
+ 
+Kalau klik tombol Detail, muncul info tambahan: deck yang lagi aktif,
+pity gacha, total kartu, dan 5 match terakhir pemain itu.
+ 
+Yang diupdate
+ 
+- Logika ranking leaderboard aku pindah ke file sendiri
+  (app/Services/Leaderboard.php) biar bisa dipakai di halaman
+  Leaderboard dan panel admin sekaligus. Hasil leaderboard tidak
+  berubah.
+- Tambah controller Admin/PlayerController.php untuk data pemain.
+- Tambah 2 route admin: GET /api/admin/players dan
+  GET /api/admin/players/{id}. Akun pemain biasa tidak bisa akses.
+- Tambah halaman AdminPlayersPage.jsx, lalu daftarkan route dan
+  menunya di App.jsx dan adminKit.jsx.
+- Tambah 4 test di AdminPlayersApiTest.php.
+ 
+ 
+Fitur 2: Inbox & Gift Koin
+ 
+Admin sekarang bisa kirim pesan atau hadiah koin ke pemain, dan pesannya
+masuk ke inbox masing-masing pemain. Ada tombol "Inbox" baru di navbar
+pemain, di sebelah tombol Hadiah, lengkap dengan angka pesan yang belum
+dibaca.
+ 
+Admin bisa kirim ke:
+- satu pemain, lewat tombol Detail di menu Pemain
+- beberapa pemain, dengan centang di tabel Pemain
+- Top N leaderboard, misalnya Top 5 (lewat menu Inbox)
+- semua pemain, misalnya untuk event (lewat menu Inbox)
+ 
+Koin tidak langsung masuk, pemain harus klaim dulu di inbox. Koinnya
+opsional, jadi admin juga bisa kirim pengumuman biasa tanpa hadiah.
+Maksimal 10.000 koin per pesan, dan admin bisa kasih batas waktu klaim
+kalau mau. Akun AI Bot tidak ikut menerima pesan.
+ 
+Inbox tiap pemain terpisah. Pemain cuma bisa lihat dan klaim pesannya
+sendiri, dan koin dari satu pesan cuma bisa diklaim sekali. Kalau kirim
+ke "semua pemain", yang dapat hanya pemain yang sudah daftar saat pesan
+dikirim.
+ 
+Di menu Inbox admin juga ada riwayat kiriman: berapa pemain yang sudah
+baca dan sudah klaim.
+ 
+Yang diupdate
+ 
+- Migration baru: tabel inbox_messages (isi pesan, disimpan sekali)
+  dan inbox_recipients (penerima, satu baris per pemain, berisi status
+  baca dan klaim). Perlu jalankan php artisan migrate.
+- Tambah app/Services/Inbox.php untuk kirim, baca, dan klaim.
+- Tambah InboxController.php (pemain) dan Admin/InboxController.php.
+- Route pemain: GET /api/inbox, POST /api/inbox/{id}/read,
+  POST /api/inbox/{id}/claim, POST /api/inbox/claim-all.
+- Route admin: GET /api/admin/inbox (riwayat) dan POST /api/admin/inbox
+  (kirim).
+- Tambah setting inbox di config/game.php (maks koin 10.000).
+- Frontend: komponen Inbox.jsx di navbar, form SendMessageForm.jsx,
+  halaman AdminInboxPage.jsx, dan centang + tombol kirim di
+  AdminPlayersPage.jsx.
+- Tambah 9 test di InboxApiTest.php. Total sekarang 98 passed.
+ 

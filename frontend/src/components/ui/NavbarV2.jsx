@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useGame } from '../../context/GameContext';
 import { COLORS, initials } from './theme';
 import { DailyButton, DailyModal } from '../DailyRewards';
+import { InboxButton, InboxModal } from '../Inbox';
 
 // Navbar UI v2 (Figma "Navbar" di halaman v2). Dipakai semua halaman pemain yang sudah v2.
 const NAV_ITEMS = [
@@ -75,6 +76,7 @@ export default function NavbarV2() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <InboxButton />
           <DailyButton />
           <span className="hidden items-center gap-2 rounded-full border-2 border-da-line bg-da-inset py-[5px] pl-2 pr-3.5 sm:flex" title="Gold">
             <Coin color={COLORS.yellow} />
@@ -138,6 +140,7 @@ export default function NavbarV2() {
         </nav>
       )}
       <DailyModal />
+      <InboxModal />
     </header>
   );
 }
