@@ -60,4 +60,11 @@ return [
             7 => ['gold' => 200, 'card' => 4], // minimal 4★
         ],
     ],
+
+    // Inbox pemain: pesan / hadiah dari admin.
+    'inbox' => [
+        'max_gold' => 10000, // maksimal koin dalam satu pesan
+        'max_top' => 100,    // target "Top N leaderboard" paling banyak N = 100
+        'list_limit' => 50,  // jumlah pesan terbaru yang ditampilkan di inbox pemain
+    ],
 ];

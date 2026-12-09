@@ -1,0 +1,35 @@
+Laporan Bintang - Panel Admin
+
+Fitur: Panel Pemain
+
+Admin sekarang punya menu "Pemain" di sidebar, di bawah Bank Soal.
+Di situ admin bisa lihat semua pemain yang terdaftar, lengkap dengan
+rank leaderboard PvP-nya. Rank-nya sama persis dengan yang muncul di
+halaman Leaderboard pemain. Pemain yang belum pernah main PvP tidak
+punya rank.
+
+Di tabel kelihatan nama, email, rank, gold, jumlah menang/kalah,
+win rate, jumlah kartu, dan tanggal daftar. Pemain bisa dicari lewat
+nama atau email, dan bisa diurutkan dari yang terbaru, gold terbanyak,
+atau nama.
+
+Kalau klik tombol Detail, muncul info tambahan: deck yang lagi aktif,
+pity gacha, total kartu, dan 5 match terakhir pemain itu.
+
+
+Yang diupdate
+
+- Logika ranking leaderboard aku pindah ke file sendiri
+  (app/Services/Leaderboard.php) biar bisa dipakai di halaman
+  Leaderboard dan panel admin sekaligus. Hasil leaderboard tidak
+  berubah.
+- Tambah controller Admin/PlayerController.php untuk data pemain.
+- Tambah 2 route admin: GET /api/admin/players dan
+  GET /api/admin/players/{id}. Akun pemain biasa tidak bisa akses.
+- Tambah halaman AdminPlayersPage.jsx, lalu daftarkan route dan
+  menunya di App.jsx dan adminKit.jsx.
+- Tambah 4 test di AdminPlayersApiTest.php. Total sekarang 89 passed.
+
+Sudah aku gabung dengan update terbaru dari Ilham, jadi fitur deck
+duplicate/clear dan perubahan api.js punya dia tetap aman. Tidak ada
+migration baru.

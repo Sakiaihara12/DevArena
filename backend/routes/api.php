@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\CardController as AdminCardController;
+use App\Http\Controllers\Admin\InboxController as AdminInboxController;
 use App\Http\Controllers\Admin\PlayerController as AdminPlayerController;
 use App\Http\Controllers\Admin\SummaryController as AdminSummaryController;
 use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\DeckCardController;
 use App\Http\Controllers\DailyLoginController;
 use App\Http\Controllers\DeckController;
 use App\Http\Controllers\GachaController;
+use App\Http\Controllers\InboxController;
 use App\Http\Controllers\MatchController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QuestionController;
@@ -40,6 +42,12 @@ Route::middleware(['auth:sanctum', 'player'])->group(function () {
     Route::post('/daily/claim-all', [DailyLoginController::class, 'claimAll']);
     Route::post('/daily/{day}/claim', [DailyLoginController::class, 'claim'])->whereNumber('day');
     Route::get('/leaderboard', [LeaderboardController::class, 'index']);
+
+    // Inbox: pesan / hadiah dari admin, hanya milik pemain yang login
+    Route::get('/inbox', [InboxController::class, 'index']);
+    Route::post('/inbox/claim-all', [InboxController::class, 'claimAll']);
+    Route::post('/inbox/{id}/read', [InboxController::class, 'read'])->whereNumber('id');
+    Route::post('/inbox/{id}/claim', [InboxController::class, 'claim'])->whereNumber('id');
 
     Route::get('/users', [UserController::class, 'index']);
 
@@ -92,6 +100,8 @@ Route::middleware(['auth:admin,sanctum', 'admin'])->prefix('admin')->name('admin
     Route::get('/summary', [AdminSummaryController::class, 'index']);
     Route::get('/players', [AdminPlayerController::class, 'index']);
     Route::get('/players/{player}', [AdminPlayerController::class, 'show'])->whereNumber('player');
+    Route::get('/inbox', [AdminInboxController::class, 'index']);
+    Route::post('/inbox', [AdminInboxController::class, 'store']);
     Route::apiResource('cards', AdminCardController::class);
     Route::apiResource('questions', AdminQuestionController::class);
 
