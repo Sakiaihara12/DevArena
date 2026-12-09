@@ -8,25 +8,8 @@ import { COLORS, RARITY, effectInfo, initials } from '../components/ui/theme';
 // Halaman Profil v2 (referensi: kartu profil dua kolom).
 // Kiri: foto besar + info akun + kartu andalan. Kanan: nama, rank, tombol aksi, tab Ringkasan / Pengaturan.
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/$/, '');
 const MAX_SIZE = 2 * 1024 * 1024; // 2 MB, sama dengan validasi backend
 const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
-
-// Upload file harus pakai FormData, jadi tidak lewat apiRequest (yang selalu mengirim JSON)
-async function uploadAvatarFile(file) {
-  const form = new FormData();
-  form.append('avatar', file);
-  const response = await fetch(`${API_URL}/profile/avatar`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', Authorization: `Bearer ${sessionStorage.getItem('devarena_token')}` },
-    body: form,
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload.errors?.avatar?.[0] || payload.message || `Upload gagal (${response.status})`);
-  }
-  return payload;
-}
 
 const KIND_LABEL = { bot: 'vs Bot', pvp: 'PvP 1v1', ffa: 'FFA', team: 'Tim 2v2' };
 
@@ -190,12 +173,15 @@ export default function ProfilePage() {
     setPhotoBusy(true);
     setPhotoError('');
     try {
-      await uploadAvatarFile(preview.file);
+      // Upload lewat apiRequest yang sama; body FormData dikirim apa adanya (bukan JSON)
+      const form = new FormData();
+      form.append('avatar', preview.file);
+      await apiRequest('/profile/avatar', { method: 'POST', body: form });
       await refreshUser();
       setPreview(null);
       notify('Foto profil tersimpan.');
     } catch (err) {
-      setPhotoError(err.message);
+      setPhotoError(err.errors?.avatar?.[0] || err.message);
     } finally {
       setPhotoBusy(false);
     }

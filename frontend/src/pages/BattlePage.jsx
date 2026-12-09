@@ -633,7 +633,7 @@ export default function BattlePage() {
             if (latest?.me?.pending) {
               setQuestion((old) => old || latest.me.pending);
             } else if (Date.now() - playedAt.current > POLL_MS * 2) {
-              setQuestion(null); // soal sudah tidak ada di server (misalnya waktu giliran habis)
+              setQuestion(null); //soal sudah tidak ada di server (misalnya waktu giliran habis)
             }
           }
         } catch (err) {
