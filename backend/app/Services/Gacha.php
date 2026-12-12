@@ -13,7 +13,7 @@ class Gacha
      */
     public static function pull(User $user, int $count): array
     {
-        $cost = config("game.gacha.cost.{$count}");
+        $cost = self::costFor($user)[$count];
 
         return DB::transaction(function () use ($user, $count, $cost) {
             // Baris user dikunci supaya dua request bersamaan tidak memotong gold dua kali
@@ -61,6 +61,18 @@ class Gacha
                 'pulls_until_pity' => $pityLimit - $pity,
             ];
         });
+    }
+
+    /**
+     * Harga pull ×1 dan ×10 untuk pemain ini. Akun admin dengan hak akses free_gacha = gratis.
+     *
+     * @return array<int, int>
+     */
+    public static function costFor(User $user): array
+    {
+        $costs = config('game.gacha.cost');
+
+        return $user->hasPrivilege('free_gacha') ? array_map(fn () => 0, $costs) : $costs;
     }
 
     /**

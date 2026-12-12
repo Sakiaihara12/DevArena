@@ -31,9 +31,19 @@ class DailyLogin
         return self::now()->dayOfWeekIso;
     }
 
+    /**
+     * Hari terakhir yang sudah terbuka untuk pemain ini. Akun admin dengan hak akses
+     * unlock_all_daily langsung membuka ketujuh hari.
+     */
+    public static function unlockedUntil(User $user): int
+    {
+        return $user->hasPrivilege('unlock_all_daily') ? count(config('game.daily.rewards')) : self::today();
+    }
+
     public static function status(User $user): array
     {
         $today = self::today();
+        $unlockedUntil = self::unlockedUntil($user);
         $weekStart = self::weekStart();
 
         $claims = DB::table('daily_claims')
@@ -42,7 +52,7 @@ class DailyLogin
             ->get()
             ->keyBy('day');
 
-        $days = collect(config('game.daily.rewards'))->map(function (array $reward, int $day) use ($today, $claims) {
+        $days = collect(config('game.daily.rewards'))->map(function (array $reward, int $day) use ($unlockedUntil, $claims) {
             $claim = $claims->get($day);
 
             return [
@@ -52,9 +62,9 @@ class DailyLogin
                     'card' => isset($reward['card']),
                     'card_min_rarity' => $reward['card'] ?? null,
                 ],
-                'unlocked' => $day <= $today,
+                'unlocked' => $day <= $unlockedUntil,
                 'claimed' => (bool) $claim,
-                'claimable' => $day <= $today && ! $claim,
+                'claimable' => $day <= $unlockedUntil && ! $claim,
                 // Isi hadiah yang benar-benar didapat (kartu apa) kalau sudah diklaim
                 'received' => $claim ? json_decode($claim->reward, true) : null,
             ];
@@ -76,11 +86,11 @@ class DailyLogin
      */
     public static function claim(User $user, array $days): array
     {
-        $today = self::today();
+        $unlockedUntil = self::unlockedUntil($user);
         $weekStart = self::weekStart();
         $rewards = config('game.daily.rewards');
 
-        return DB::transaction(function () use ($user, $days, $today, $weekStart, $rewards) {
+        return DB::transaction(function () use ($user, $days, $unlockedUntil, $weekStart, $rewards) {
             // Baris user dikunci supaya klik dobel tidak memberi hadiah dua kali
             $player = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
@@ -98,7 +108,7 @@ class DailyLogin
                     abort(422, "Hari ke-{$day} tidak ada.");
                 }
 
-                if ($day > $today) {
+                if ($day > $unlockedUntil) {
                     abort(422, "Hadiah hari ke-{$day} belum terbuka.");
                 }
 

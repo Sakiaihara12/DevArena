@@ -21,7 +21,8 @@ class UserInventoryController extends Controller
             ->orderBy('user_inventories.id')
             ->paginate(50);
 
-        $inventories->getCollection()->transform(fn ($row) => $this->present($row));
+        $freeUpgrade = $request->user()->hasPrivilege('free_upgrade');
+        $inventories->getCollection()->transform(fn ($row) => $this->present($row, $freeUpgrade));
 
         return response()->json($inventories);
     }
@@ -69,8 +70,10 @@ class UserInventoryController extends Controller
         ]);
 
         $userId = $request->user()->id;
+        // Akun admin dengan hak akses free_upgrade: tanpa gold dan tanpa duplikat
+        $freeUpgrade = $request->user()->hasPrivilege('free_upgrade');
 
-        $gold = DB::transaction(function () use ($validated, $userId, $id) {
+        $gold = DB::transaction(function () use ($validated, $userId, $id, $freeUpgrade) {
             $inventory = DB::table('user_inventories')
                 ->where('id', $id)
                 ->where('user_id', $userId)
@@ -88,7 +91,9 @@ class UserInventoryController extends Controller
             $player = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
             $changes = ['level' => $inventory->level + 1, 'updated_at' => now()];
 
-            if ($validated['method'] === 'gold') {
+            if ($freeUpgrade) {
+                // Level naik tanpa memotong gold atau duplikat
+            } elseif ($validated['method'] === 'gold') {
                 $cost = CardStats::upgradeGoldCost($inventory->level);
 
                 if ($player->gold < $cost) {
@@ -114,7 +119,7 @@ class UserInventoryController extends Controller
         $row = $this->inventoryQuery()->where('user_inventories.id', $id)->first();
 
         return response()->json([
-            'data' => $this->present($row),
+            'data' => $this->present($row, $freeUpgrade),
             'gold' => $gold,
         ]);
     }
@@ -134,7 +139,7 @@ class UserInventoryController extends Controller
             );
     }
 
-    private function present(object $row): array
+    private function present(object $row, bool $freeUpgrade = false): array
     {
         $level = (int) $row->level;
         $baseAttack = (int) $row->base_attack;
@@ -155,8 +160,9 @@ class UserInventoryController extends Controller
             'next_upgrade' => $isMax ? null : [
                 'level' => $level + 1,
                 'attack' => CardStats::attack($baseAttack, $level + 1),
-                'gold_cost' => CardStats::upgradeGoldCost($level),
-                'duplicates_needed' => config('game.upgrade.duplicates_needed'),
+                'gold_cost' => $freeUpgrade ? 0 : CardStats::upgradeGoldCost($level),
+                'duplicates_needed' => $freeUpgrade ? 0 : config('game.upgrade.duplicates_needed'),
+                'is_free' => $freeUpgrade,
             ],
         ];
     }

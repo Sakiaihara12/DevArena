@@ -361,6 +361,8 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
   const result = feedback?.result;
   const answered = Boolean(result);
   const correctLetter = result?.correct_answer;
+  // Hanya dikirim server untuk akun admin pemain (hak akses answer_hint)
+  const hintLetter = answered ? null : question?.answer_hint;
   const base = Number(card?.attack ?? 0);
   const boosted = Math.round(base * CRIT_MULTIPLIER);
   const info = effectInfo(card?.effect_type);
@@ -403,6 +405,7 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
               const isCorrect = answered && letter === correctLetter;
               const isWrongPick = answered && isPicked && !result.correct;
               const faded = answered && !isCorrect && !isWrongPick;
+              const isHint = letter === hintLetter;
 
               let border = COLORS.ink;
               let bg = COLORS.panel2;
@@ -411,6 +414,7 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
               if (isCorrect) { border = COLORS.green; bg = '#1b3a2c'; keyBg = COLORS.green; keyColor = COLORS.ink; }
               else if (isWrongPick) { border = COLORS.pink; bg = '#3a1b2c'; keyBg = COLORS.pink; keyColor = COLORS.ink; }
               else if (isPicked) { border = COLORS.cyan; keyBg = COLORS.cyan; keyColor = COLORS.ink; }
+              else if (isHint) { border = COLORS.yellow; }
 
               return (
                 <button
@@ -427,6 +431,7 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
                     {letter}
                   </span>
                   <span className="min-w-0 flex-1 font-mono text-[15px] text-da-text">{text}</span>
+                  {isHint && <Tag color={COLORS.yellow}>kunci · admin</Tag>}
                   {isPicked && !answered && <Tag color={COLORS.cyan}>dipilih</Tag>}
                   {isCorrect && <Tag color={COLORS.green}>{isPicked ? 'BENAR' : 'jawaban benar'}</Tag>}
                   {isWrongPick && <Tag color={COLORS.pink}>jawabanmu</Tag>}

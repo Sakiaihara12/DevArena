@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useGame } from '../../context/GameContext';
 import { COLORS, initials } from './theme';
+import { AdminBadge, isAdminPlayer } from './index';
 import { DailyButton, DailyModal } from '../DailyRewards';
 import { InboxButton, InboxModal } from '../Inbox';
 
@@ -76,6 +77,7 @@ export default function NavbarV2() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          {isAdminPlayer(user) && <AdminBadge className="hidden sm:inline-flex" />}
           <InboxButton />
           <DailyButton />
           <span className="hidden items-center gap-2 rounded-full border-2 border-da-line bg-da-inset py-[5px] pl-2 pr-3.5 sm:flex" title="Gold">
@@ -97,7 +99,10 @@ export default function NavbarV2() {
             {accountOpen && (
               <div role="menu" className="da-pop-in absolute right-0 top-12 w-56 rounded-[14px] border-3 border-da-ink bg-da-panel p-2 shadow-pop">
                 <div className="border-b-2 border-da-line px-3 pb-2 pt-1">
-                  <p className="truncate font-display text-base font-extrabold">{name}</p>
+                  <p className="flex items-center gap-2 font-display text-base font-extrabold">
+                    <span className="truncate">{name}</span>
+                    {isAdminPlayer(user) && <AdminBadge />}
+                  </p>
                   <p className="font-mono text-xs text-da-muted sm:hidden">{gold} gold</p>
                 </div>
                 <button

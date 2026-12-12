@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Avatar, Button, Chip, Panel, Tag } from '../../components/ui';
+import { AdminBadge, Avatar, Button, Chip, Panel, Tag, isAdminPlayer } from '../../components/ui';
 import { COLORS, avatarColor } from '../../components/ui/theme';
 import { AdminTitle, FilterChip, Modal, Pagination, SearchBox, adminRequest, timeAgo, useAdminList } from './adminKit';
 import SendMessageForm, { BOT_EMAIL } from './SendMessageForm';
@@ -77,7 +77,7 @@ function PlayerDetail({ playerId, onClose }) {
           <div className="flex flex-wrap items-center gap-4">
             <Avatar name={player.name} src={player.avatar_url} color={COLORS.cyan} size={72} />
             <div className="min-w-0 flex-1">
-              <p className="font-mono text-sm text-da-muted">{player.email}</p>
+              <p className="flex items-center gap-2 font-mono text-sm text-da-muted">{player.email}{isAdminPlayer(player) && <AdminBadge />}</p>
               <p className="font-body text-sm text-da-dim">Bergabung {formatDate(player.created_at)}</p>
             </div>
             <div className="flex flex-col items-end gap-1">
@@ -208,7 +208,7 @@ export default function AdminPlayersPage() {
                   <span className="flex items-center gap-3">
                     <Avatar name={p.name} src={p.avatar_url} color={avatarColor(i)} size={36} />
                     <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 truncate font-body text-sm font-bold">{p.name}{p.email === BOT_EMAIL && <Tag color={COLORS.panel2} textColor={COLORS.muted} className="text-[9px]">BOT</Tag>}</span>
+                      <span className="flex items-center gap-1.5 truncate font-body text-sm font-bold">{p.name}{p.email === BOT_EMAIL && <Tag color={COLORS.panel2} textColor={COLORS.muted} className="text-[9px]">BOT</Tag>}{isAdminPlayer(p) && <AdminBadge className="text-[9px]" />}</span>
                       <span className="block truncate font-mono text-[11px] text-da-dim">{p.email}</span>
                     </span>
                   </span>

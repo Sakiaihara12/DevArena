@@ -33,7 +33,7 @@ class AuthController extends Controller
             'data' => [
                 'token' => $token,
                 'token_type' => 'Bearer',
-                'user' => $user->only(['id', 'name', 'email', 'gold', 'pity_counter', 'avatar_url']),
+                'user' => $user->only(['id', 'name', 'email', 'role', 'gold', 'pity_counter', 'avatar_url']),
             ],
         ]);
     }
