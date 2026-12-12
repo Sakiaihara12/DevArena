@@ -71,7 +71,16 @@ function UpgradePanel({ card, gold, onUpgrade, busy, message }) {
         <StatRow label="Biaya RAM" from={card.cost} to={next ? card.cost : undefined} />
       </div>
 
-      {next ? (
+      {next?.is_free ? (
+        <>
+          <p className="rounded-[12px] border-2 border-da-yellow bg-da-inset px-3 py-2 font-body text-sm text-da-yellow">
+            Akun admin: upgrade tanpa gold dan tanpa duplikat.
+          </p>
+          <Button variant="cta" size="lg" className="text-base" onClick={() => onUpgrade('gold')} disabled={busy}>
+            Upgrade · Gratis
+          </Button>
+        </>
+      ) : next ? (
         <>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-[12px] border-2 border-da-line bg-da-inset px-3 py-2">

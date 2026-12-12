@@ -35,6 +35,21 @@ class Question extends Model
     }
 
     /**
+     * Sama seperti toQuizArray, ditambah kunci jawaban kalau $withHint true
+     * (hanya untuk akun admin pemain dengan hak akses answer_hint).
+     */
+    public function toQuizArrayFor(string $order, bool $withHint): array
+    {
+        $quiz = $this->toQuizArray($order);
+
+        if ($withHint) {
+            $quiz['answer_hint'] = $this->displayedCorrectAnswer($order);
+        }
+
+        return $quiz;
+    }
+
+    /**
      * Huruf yang tampil di layar untuk jawaban benar, sesuai urutan acak $order.
      */
     public function displayedCorrectAnswer(string $order = 'ABCD'): string

@@ -112,9 +112,9 @@ class BattleEngine
 
     /**
      * Pemain memilih kartu (dan target). Server memilih soal trivia acak dan menyimpannya sebagai soal aktif.
-     * Kunci jawaban tidak ikut dikirim.
+     * Kunci jawaban tidak ikut dikirim, kecuali $withHint (akun admin pemain dengan hak akses answer_hint).
      */
-    public static function playCard(GameMatch $match, int $userId, int $inventoryId, ?int $targetUserId): array
+    public static function playCard(GameMatch $match, int $userId, int $inventoryId, ?int $targetUserId, bool $withHint = false): array
     {
         $players = $match->players()->get();
         $actor = self::actorForTurn($match, $players, $userId);
@@ -162,7 +162,7 @@ class BattleEngine
         return [
             'card' => $card,
             'target_user_id' => $target->user_id,
-            'question' => $question->toQuizArray($order),
+            'question' => $question->toQuizArrayFor($order, $withHint),
         ];
     }
 

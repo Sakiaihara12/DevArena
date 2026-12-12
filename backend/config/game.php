@@ -61,6 +61,17 @@ return [
         ],
     ],
 
+    // Hak akses lebih untuk akun pemain ber-role "admin" (kolom users.role).
+    // Akun ini login lewat halaman pemain biasa, bukan lewat dashboard admin.
+    // Ubah ke false untuk mematikan salah satu hak akses.
+    'admin_privileges' => [
+        'free_gacha' => true,            // pull gacha tanpa memotong gold (pity tetap berjalan)
+        'free_upgrade' => true,          // upgrade kartu tanpa gold dan tanpa duplikat
+        'unlock_all_daily' => true,      // semua hari login harian minggu ini langsung bisa diklaim
+        'answer_hint' => true,           // kunci jawaban trivia ditandai saat battle
+        'hide_from_leaderboard' => true, // tidak ikut peringkat PvP supaya leaderboard tetap adil
+    ],
+
     // Inbox pemain: pesan / hadiah dari admin.
     'inbox' => [
         'max_gold' => 10000, // maksimal koin dalam satu pesan

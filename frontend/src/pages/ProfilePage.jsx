@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
-import { ArenaBackground, Button, Chip, Panel, Tag } from '../components/ui';
+import { AdminBadge, ArenaBackground, Button, Chip, Panel, Tag, isAdminPlayer } from '../components/ui';
 import NavbarV2 from '../components/ui/NavbarV2';
 import { COLORS, RARITY, effectInfo, initials } from '../components/ui/theme';
 
@@ -305,7 +305,7 @@ export default function ProfilePage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="break-words font-display text-4xl font-extrabold leading-tight">{displayName}</h1>
+                  <h1 className="flex flex-wrap items-center gap-3 break-words font-display text-4xl font-extrabold leading-tight">{displayName}{isAdminPlayer(user) && <AdminBadge className="text-xs" />}</h1>
                   <Chip className="bg-da-inset">{rank ? `◎ Rank PvP #${rank.rank}` : '◎ belum ber-rank'}</Chip>
                 </div>
               </div>

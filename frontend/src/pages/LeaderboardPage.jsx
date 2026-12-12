@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
-import { ArenaBackground, Avatar, Button, Chip, Panel } from '../components/ui';
+import { ArenaBackground, Avatar, Button, Chip, Panel, isAdminPlayer } from '../components/ui';
 import NavbarV2 from '../components/ui/NavbarV2';
 import { COLORS, avatarColor } from '../components/ui/theme';
 
@@ -74,7 +74,7 @@ export default function LeaderboardPage() {
             <h1 className="font-display text-[40px] font-extrabold leading-tight">Leaderboard</h1>
           </div>
           <div className="flex items-center gap-3">
-            <Chip>match lawan bot tidak dihitung</Chip>
+            <Chip>{isAdminPlayer(user) ? 'akun admin tidak ikut peringkat' : 'match lawan bot tidak dihitung'}</Chip>
             <Button variant="ghost" size="sm" onClick={load} disabled={loading}>Refresh</Button>
           </div>
         </div>

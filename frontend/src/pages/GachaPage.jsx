@@ -139,6 +139,7 @@ export default function GachaPage() {
   const gold = info?.gold ?? user?.gold ?? 0;
   const cost1 = info?.cost?.[1] ?? 100;
   const cost10 = info?.cost?.[10] ?? 900;
+  const isFree = Boolean(info?.is_free); // akun admin: pull tanpa gold
   const pity = info?.pity_counter ?? 0;
   const pityLimit = info?.pity_limit ?? 50;
   const rate5 = info?.rates?.[5] ?? 2;
@@ -202,7 +203,7 @@ export default function GachaPage() {
           <Panel className="flex flex-col gap-2.5 rounded-[16px] p-5">
             <h2 className="font-display text-base font-extrabold">Cara kerja</h2>
             {[
-              'Tiap pull memakai gold.',
+              isFree ? 'Akun admin: pull tidak memakai gold.' : 'Tiap pull memakai gold.',
               'Pity naik +1 setiap pull.',
               `Pity ${pityLimit} = pasti dapat kartu ★5, lalu pity reset.`,
               'Kartu duplikat bisa dipakai untuk upgrade.',
@@ -219,7 +220,7 @@ export default function GachaPage() {
           <div className="relative overflow-hidden rounded-[22px] border-3 border-da-ink shadow-pop-lg" style={{ background: 'linear-gradient(160deg, #2b1f5c 0%, #1a1e3a 55%, #141833 100%)' }}>
             <div aria-hidden className="gc-rays pointer-events-none absolute left-1/2 top-[55%] size-[900px]" style={{ transform: 'translate(-50%, -50%)', ...rays('rgba(255,210,63,0.06)') }} />
             <div className="relative flex flex-col gap-4 p-5 sm:p-7">
-              <span className="-rotate-2 self-start"><Tag color={COLORS.yellow} outlined>GACHA · pakai gold</Tag></span>
+              <span className="-rotate-2 self-start"><Tag color={COLORS.yellow} outlined>{isFree ? 'GACHA · gratis (admin)' : 'GACHA · pakai gold'}</Tag></span>
               <div>
                 <h1 className="font-display text-4xl font-extrabold text-da-text sm:text-5xl" style={{ textShadow: `0 5px 0 ${COLORS.ink}` }}>Summon Kartu</h1>
                 <p className="font-mono text-sm text-da-muted">&gt; rand(seed)_</p>
@@ -271,7 +272,7 @@ export default function GachaPage() {
                 >
                   <span className="font-display text-2xl font-extrabold">Summon ×{count}</span>
                   <span className="flex items-center gap-1.5 rounded-full bg-da-ink px-3 py-1 font-mono text-sm font-bold text-da-text">
-                    <span className="size-3.5 rounded-full bg-da-yellow" aria-hidden />{cost.toLocaleString('id-ID')}
+                    {isFree ? 'Gratis' : <><span className="size-3.5 rounded-full bg-da-yellow" aria-hidden />{cost.toLocaleString('id-ID')}</>}
                   </span>
                 </button>
               );

@@ -148,6 +148,17 @@ export function Tag({ color = COLORS.cyan, textColor = COLORS.ink, outlined = fa
   );
 }
 
+// Akun pemain ber-role admin (hak akses lebih di halaman pemain, bukan akun dashboard admin)
+export const isAdminPlayer = (user) => user?.role === 'admin';
+
+export function AdminBadge({ className }) {
+  return (
+    <Tag color={COLORS.yellow} outlined className={cx('text-[10px]', className)}>
+      <span title="Akun admin: gacha & upgrade gratis, semua hadiah harian terbuka, petunjuk jawaban di battle">ADMIN</span>
+    </Tag>
+  );
+}
+
 export function EffectBadge({ type, value, className }) {
   const info = effectInfo(type);
   return (

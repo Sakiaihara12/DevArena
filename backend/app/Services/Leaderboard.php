@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\GameMatch;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
  * supaya angka rank di kedua tempat selalu sama.
  *
  * Hanya match PvP yang sudah selesai yang dihitung (match lawan bot tidak).
+ * Akun pemain ber-role admin tidak ikut dihitung (config game.admin_privileges.hide_from_leaderboard).
  * Urutan: menang terbanyak → win rate tertinggi → match paling sedikit → nama.
  */
 class Leaderboard
@@ -25,6 +27,9 @@ class Leaderboard
             ->join('users', 'users.id', '=', 'match_players.user_id')
             ->where('matches.status', GameMatch::STATUS_FINISHED)
             ->where('matches.mode', 'pvp')
+            // Akun admin pemain tidak ikut peringkat (bisa dimatikan di config/game.php)
+            ->when(config('game.admin_privileges.hide_from_leaderboard'),
+                fn ($query) => $query->where('users.role', '!=', User::ROLE_ADMIN))
             ->groupBy('users.id', 'users.name')
             ->selectRaw('users.id as user_id, users.name, COUNT(*) as matches_played, SUM(CASE WHEN match_players.is_winner THEN 1 ELSE 0 END) as wins')
             ->get()

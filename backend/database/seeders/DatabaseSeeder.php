@@ -14,9 +14,10 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        $this->call(AdminSeeder::class);
+        // CardSeeder lebih dulu: AdminSeeder memberi starter pack ke akun admin pemain
         $this->call(CardSeeder::class);
         $this->call(QuestionSeeder::class);
+        $this->call(AdminSeeder::class);
 
         $user = User::query()->firstOrCreate(
             ['email' => 'test@example.com'],

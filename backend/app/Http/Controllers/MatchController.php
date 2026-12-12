@@ -335,14 +335,15 @@ class MatchController extends Controller
         $userId = $request->user()->id;
         $this->resolveTimeout($roomCode);
 
-        return DB::transaction(function () use ($roomCode, $userId, $validated) {
+        return DB::transaction(function () use ($request, $roomCode, $userId, $validated) {
             $match = $this->lockedMatch($roomCode);
 
             $result = BattleEngine::playCard(
                 $match,
                 $userId,
                 (int) $validated['inventory_id'],
-                isset($validated['target_user_id']) ? (int) $validated['target_user_id'] : null
+                isset($validated['target_user_id']) ? (int) $validated['target_user_id'] : null,
+                $request->user()->hasPrivilege('answer_hint')
             );
 
             return response()->json([
@@ -497,7 +498,7 @@ class MatchController extends Controller
      */
     private function present(GameMatch $match, ?int $viewerId = null): array
     {
-        $players = $match->players()->with('user:id,name')->get();
+        $players = $match->players()->with('user:id,name,role')->get();
 
         $data = [
             'room_code' => $match->room_code,
@@ -542,7 +543,10 @@ class MatchController extends Controller
                 'pending' => $me->pending_question_id ? [
                     'inventory_id' => $me->pending_inventory_id,
                     'target_user_id' => $me->pending_target_user_id,
-                    'question' => Question::query()->find($me->pending_question_id)?->toQuizArray($me->pending_option_order ?? 'ABCD'),
+                    'question' => Question::query()->find($me->pending_question_id)?->toQuizArrayFor(
+                        $me->pending_option_order ?? 'ABCD',
+                        (bool) $me->user?->hasPrivilege('answer_hint')
+                    ),
                 ] : null,
             ];
         }

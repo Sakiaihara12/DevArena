@@ -18,7 +18,8 @@ class GachaController extends Controller
 
         return response()->json([
             'data' => [
-                'cost' => config('game.gacha.cost'),
+                'cost' => Gacha::costFor($user),
+                'is_free' => $user->hasPrivilege('free_gacha'),
                 'rates' => config('game.gacha.rates'),
                 'pity_limit' => $pityLimit,
                 'pity_counter' => $user->pity_counter,

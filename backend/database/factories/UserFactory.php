@@ -34,6 +34,16 @@ class UserFactory extends Factory
     }
 
     /**
+     * Akun admin di halaman pemain (role admin, mendapat hak akses lebih).
+     */
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_ADMIN,
+        ]);
+    }
+
+    /**
      * Indicate that the model's email address should be unverified.
      */
     public function unverified(): static

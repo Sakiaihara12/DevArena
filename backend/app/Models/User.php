@@ -19,8 +19,30 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
+    public const ROLE_PLAYER = 'player';
+
+    /** Akun admin yang bermain di halaman player, dengan hak akses lebih (bukan akun dashboard admin). */
+    public const ROLE_ADMIN = 'admin';
+
+    /** Nilai bawaan untuk model baru yang belum disimpan (kolom di database juga default "player"). */
+    protected $attributes = ['role' => self::ROLE_PLAYER];
+
     /** avatar_url ikut terkirim setiap kali data user dikirim ke frontend */
     protected $appends = ['avatar_url'];
+
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
+    /**
+     * Apakah akun ini mendapat hak akses lebih tertentu, misalnya "free_gacha".
+     * Hanya role admin, dan hanya kalau hak akses itu menyala di config/game.php → admin_privileges.
+     */
+    public function hasPrivilege(string $privilege): bool
+    {
+        return $this->isAdmin() && (bool) config("game.admin_privileges.{$privilege}", false);
+    }
 
     /**
      * Alamat lengkap foto profil, atau null kalau belum upload.

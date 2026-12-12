@@ -111,6 +111,7 @@ class PlayerController extends Controller
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
+            'role' => $user->role,
             'avatar_url' => $user->avatar_url,
             'gold' => (int) $user->gold,
             'created_at' => $user->created_at,
