@@ -157,7 +157,7 @@ export default function InventoryPage() {
   return (
     <ArenaBackground>
       <NavbarV2 />
-      <main className="mx-auto grid max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[1fr_380px] lg:px-20 lg:py-10">
+      <main className="mx-auto grid grid-cols-1 max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:px-20 lg:py-10">
         <section className="flex min-w-0 flex-col gap-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>

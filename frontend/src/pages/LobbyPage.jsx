@@ -61,8 +61,8 @@ function WaitingRoom({ room, myId, onCancel, onStart, busy }) {
   };
 
   return (
-    <div className="da-pop-in fixed inset-0 z-40 flex items-center justify-center bg-[#0a0c1a]/70 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="waiting-title" className="w-full max-w-[640px]">
+    <div className="da-pop-in fixed inset-0 z-40 flex overflow-y-auto bg-[#0a0c1a]/70 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="waiting-title" className="m-auto w-full max-w-[640px]">
         <Panel className="flex flex-col gap-5 rounded-[22px] p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -83,7 +83,7 @@ function WaitingRoom({ room, myId, onCancel, onStart, busy }) {
           </div>
 
           {room.is_team_match ? (
-            <div className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
+            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
               {['A', 'B'].map((team, ti) => {
                 const members = players.filter((p) => p.team_group === team);
                 return (
@@ -217,7 +217,7 @@ export default function LobbyPage() {
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="font-mono text-sm text-da-cyan">// pilih mode pertandingan</p>
-            <h1 className="font-display text-[40px] font-extrabold leading-tight text-da-text">Lobby</h1>
+            <h1 className="font-display text-4xl font-extrabold leading-tight text-da-text sm:text-[40px]">Lobby</h1>
           </div>
           <div className="flex items-center gap-4 rounded-[14px] border-3 border-da-ink bg-da-panel py-2 pl-4 pr-2 shadow-pop-sm">
             <div>
@@ -237,7 +237,7 @@ export default function LobbyPage() {
           </p>
         )}
 
-        <div className="grid items-start gap-6 lg:grid-cols-[440px_1fr]">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[440px_minmax(0,1fr)]">
           {/* ===== Daftar mode ===== */}
           <div className="flex flex-col gap-4" role="radiogroup" aria-label="Mode">
             {MODES.map((m) => {
@@ -290,7 +290,7 @@ export default function LobbyPage() {
                 </Button>
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="flex flex-col gap-4 rounded-[16px] border-2 border-da-line bg-da-inset p-5">
                   <h3 className="font-display text-lg font-extrabold text-da-text">Buat room</h3>
                   <p className="font-body text-sm text-da-muted">

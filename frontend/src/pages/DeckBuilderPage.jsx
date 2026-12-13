@@ -132,13 +132,13 @@ export default function DeckBuilderPage() {
   return (
     <ArenaBackground>
       <NavbarV2 />
-      <main className="mx-auto grid max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[1fr_380px] lg:px-20 lg:py-10">
+      <main className="mx-auto grid grid-cols-1 max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:px-20 lg:py-10">
         {/* ===== Koleksi ===== */}
         <section className="flex min-w-0 flex-col gap-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono text-sm text-da-cyan">// pilih kartu untuk deck</p>
-              <h1 className="font-display text-[40px] font-extrabold leading-tight">Deck Builder</h1>
+              <h1 className="font-display text-4xl font-extrabold leading-tight sm:text-[40px]">Deck Builder</h1>
             </div>
             <label className="flex w-full items-center gap-2 rounded-[12px] border-2 border-da-line bg-da-inset px-3 focus-within:border-da-cyan sm:w-[260px]">
               <span className="font-mono text-sm text-da-cyan" aria-hidden>/</span>
@@ -239,7 +239,7 @@ export default function DeckBuilderPage() {
                 <p className="font-body text-sm font-bold text-da-text">Sebaran RAM</p>
                 <p className="font-mono text-[10px] text-da-dim">biaya kartu di deck</p>
               </div>
-              <div className="flex h-[64px] items-end gap-3">
+              <div className="flex h-[64px] items-end gap-2 sm:gap-3">
                 {ramCounts.map((n, i) => (
                   <div key={i} className="flex w-9 flex-col items-center gap-1">
                     <span className="font-mono text-[10px] text-da-text">{n}</span>
@@ -265,7 +265,7 @@ export default function DeckBuilderPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-[auto_1fr] gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[auto_minmax(0,1fr)]">
               <Button variant="ghost" size="lg" className="text-base" onClick={clear} disabled={locked || count === 0}>
                 {clearing ? 'Melepas...' : 'Kosongkan'}
               </Button>

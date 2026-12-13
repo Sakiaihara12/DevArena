@@ -59,7 +59,7 @@ function CardForm({ initial, onClose, onSaved }) {
 
   return (
     <Modal title={editing ? 'Edit kartu' : 'Tambah kartu'} eyebrow="cards · form" onClose={onClose}>
-      <form onSubmit={submit} className="grid gap-6 md:grid-cols-[1fr_240px]">
+      <form onSubmit={submit} className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_240px]">
         <div className="flex flex-col gap-4">
           <label>
             <FieldLabel>Nama kartu</FieldLabel>

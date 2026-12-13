@@ -228,12 +228,12 @@ export default function ProfilePage() {
 
         {toast && <p role="status" className="da-pop-in rounded-[12px] border-2 border-da-green px-4 py-2 font-body text-sm text-da-green">{toast}</p>}
 
-        <Panel className="grid gap-8 rounded-[24px] p-5 sm:p-8 md:grid-cols-[280px_1fr]">
+        <Panel className="grid grid-cols-1 gap-8 rounded-[24px] p-5 sm:p-8 md:grid-cols-[280px_minmax(0,1fr)]">
           {/* ================= Kolom kiri ================= */}
           <aside className="flex flex-col gap-6">
             {/* Foto besar: klik atau seret foto ke sini */}
             <div
-              className="relative"
+              className="relative mx-auto w-full max-w-[220px] md:max-w-none"
               onDragEnter={onDragEnter}
               onDragOver={onDragOver}
               onDragLeave={onDragLeave}
@@ -249,7 +249,7 @@ export default function ProfilePage() {
                 {showPhoto ? (
                   <img src={photo} alt={`Foto profil ${displayName}`} className="size-full object-cover" onError={() => setBrokenSrc(photo)} />
                 ) : (
-                  <span className="flex size-full items-center justify-center font-display text-[96px] font-extrabold text-da-ink">{initials(displayName)}</span>
+                  <span className="flex size-full items-center justify-center font-display text-[72px] font-extrabold text-da-ink md:text-[96px]">{initials(displayName)}</span>
                 )}
                 <span className="absolute inset-x-0 bottom-0 bg-[#0a0c1a]/75 py-2.5 text-center font-display text-sm font-extrabold text-da-text opacity-0 transition-opacity group-hover:opacity-100">
                   Ganti foto

@@ -107,7 +107,7 @@ export default function LoginPage() {
 
   return (
     <ArenaBackground>
-      <main className="mx-auto grid min-h-screen max-w-[1440px] items-center gap-10 px-4 py-10 lg:grid-cols-[1fr_460px] lg:px-16">
+      <main className="mx-auto grid grid-cols-1 min-h-screen max-w-[1440px] items-center gap-10 px-4 py-10 lg:grid-cols-[minmax(0,1fr)_460px] lg:px-16">
         {/* ===== Kiri: judul & kartu ===== */}
         <section className="relative flex flex-col gap-8">
           <span className="inline-flex w-fit items-center gap-2 rounded-full border-2 border-da-line bg-da-panel px-3 py-1 font-mono text-xs text-da-muted">
@@ -126,8 +126,8 @@ export default function LoginPage() {
                 }}
                 onClick={onTitleClick}
               >
-                <span className="block text-[88px] text-da-text sm:text-[110px]">DEV</span>
-                <span className="block text-[88px] text-da-cyan sm:text-[110px]">ARENA</span>
+                <span className="block text-[clamp(64px,22vw,88px)] text-da-text sm:text-[110px]">DEV</span>
+                <span className="block text-[clamp(64px,22vw,88px)] text-da-cyan sm:text-[110px]">ARENA</span>
               </h1>
               <p className="max-w-[420px] font-body text-lg text-da-muted">
                 Kumpulkan kartu, susun deck, lalu jawab trivia fullstack buat serangan kritikal ×1.2!
@@ -235,7 +235,7 @@ export default function LoginPage() {
               </p>
             </form>
           </div>
-          <p className="w-fit rounded-[10px] border-2 border-dashed border-da-line px-3 py-1.5 font-mono text-xs text-da-muted">
+          <p className="w-fit max-w-full rounded-[10px] border-2 border-dashed border-da-line px-3 py-1.5 font-mono text-xs text-da-muted">
             <span className="text-da-yellow">&gt; tip:</span> jawab trivia dengan benar = damage ×1.2
           </p>
         </section>

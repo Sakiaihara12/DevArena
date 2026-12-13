@@ -101,7 +101,7 @@ function PlayerDetail({ playerId, onClose }) {
             <StatTile label="Koleksi" value={`${player.cards_owned}/${player.total_cards}`} color={COLORS.cyan} />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-[12px] border-2 border-da-line bg-da-inset px-3.5 py-2.5">
               <p className="font-mono text-[10px] font-bold uppercase text-da-dim">PvP</p>
               <p className="font-body text-sm font-bold">{player.pvp_wins} menang dari {player.pvp_matches} match</p>

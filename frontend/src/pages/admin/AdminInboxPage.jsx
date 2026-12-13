@@ -45,7 +45,7 @@ export default function AdminInboxPage() {
     <>
       <AdminTitle crumb="inbox" title="Inbox & Hadiah" action={meta && <Chip>{meta.total} pesan terkirim</Chip>} />
 
-      <div className="grid gap-6 2xl:grid-cols-[minmax(0,540px)_1fr]">
+      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,540px)_minmax(0,1fr)]">
         <Panel flat className="h-fit w-full max-w-[760px] rounded-[18px] p-5">
           <p className="font-mono text-xs text-da-cyan">// kirim baru</p>
           <h2 className="mb-1 font-display text-xl font-extrabold">Kirim hadiah event</h2>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import { ArenaBackground, Button, Chip, Panel, Tag } from '../components/ui';
@@ -49,7 +49,7 @@ function StatBox({ label, value, color }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col rounded-[14px] border-2 border-da-line bg-da-inset px-3.5 pb-3 pt-2.5">
       <span className="font-mono text-[11px] font-bold text-da-dim">{label}</span>
-      <span className="font-display text-[26px] font-extrabold leading-8" style={{ color }}>{value}</span>
+      <span className="font-display text-[22px] font-extrabold leading-8 sm:text-[26px]" style={{ color }}>{value}</span>
     </div>
   );
 }
@@ -89,7 +89,7 @@ function MatchSummary({ match, userName, onPlay, onHome }) {
 
       <Chip className="relative bg-da-inset">{KIND_LABEL[match.kind] || 'Match'} · {match.turns ?? 0} giliran</Chip>
       <h2
-        className="da-pop-in relative font-display text-[64px] font-extrabold leading-[76px] sm:text-[72px]"
+        className="da-pop-in relative font-display text-[52px] font-extrabold leading-[62px] sm:text-[72px] sm:leading-[76px]"
         style={{ color: won ? COLORS.yellow : COLORS.pink, textShadow: `0 7px 0 ${COLORS.ink}` }}
       >
         {title}
@@ -128,11 +128,11 @@ function MatchSummary({ match, userName, onPlay, onHome }) {
       <div className="flex-1" />
 
       <div className="relative grid w-full grid-cols-2 gap-3">
-        <Button variant="cta" size="lg" className="text-[19px]" onClick={onPlay}>Main lagi</Button>
+        <Button variant="cta" size="lg" className="text-[17px] sm:text-[19px]" onClick={onPlay}>Main lagi</Button>
         <button
           type="button"
           onClick={onHome}
-          className="min-h-[60px] cursor-pointer rounded-[14px] border-3 border-da-ink bg-da-panel-2 font-display text-[19px] font-extrabold text-da-text shadow-[0_5px_0_0_#0a0c1a] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_0_#0a0c1a]"
+          className="min-h-[60px] cursor-pointer rounded-[14px] border-3 border-da-ink bg-da-panel-2 font-display text-[17px] font-extrabold sm:text-[19px] text-da-text shadow-[0_5px_0_0_#0a0c1a] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_0_#0a0c1a]"
         >
           Ke Home
         </button>
@@ -179,23 +179,34 @@ export default function HistoryPage() {
   }, [apiRequest]);
 
   const selected = matches.find((m) => m.room_code === selectedId) || matches[0] || null;
+  const summaryRef = useRef(null);
+
+  // Di layar kecil ringkasan ada di atas daftar: setelah memilih match, gulir ke ringkasannya
+  const selectMatch = (roomCode) => {
+    setSelectedId(roomCode);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      summaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <ArenaBackground>
       <NavbarV2 />
-      <main className="mx-auto grid max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[440px_1fr] lg:px-20 lg:py-10">
-        <MatchSummary
-          match={selected}
-          userName={user?.name || user?.username || 'Player'}
-          onPlay={() => navigate('/lobby')}
-          onHome={() => navigate('/dashboard')}
-        />
+      <main className="mx-auto grid grid-cols-1 max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[440px_minmax(0,1fr)] lg:px-20 lg:py-10">
+        <div ref={summaryRef} className="scroll-mt-4">
+          <MatchSummary
+            match={selected}
+            userName={user?.name || user?.username || 'Player'}
+            onPlay={() => navigate('/lobby')}
+            onHome={() => navigate('/dashboard')}
+          />
+        </div>
 
         <Panel className="flex min-w-0 flex-col gap-4 rounded-[24px] px-4 py-6 sm:px-7 lg:min-h-[640px]">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="font-mono text-xs text-da-cyan">// git log --matches</p>
-              <h1 className="font-display text-[28px] font-extrabold leading-tight">Riwayat pertandingan</h1>
+              <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-[28px]">Riwayat pertandingan</h1>
             </div>
             {summary && (
               <div className="flex flex-wrap gap-2">
@@ -217,7 +228,7 @@ export default function HistoryPage() {
                   aria-selected={active}
                   onClick={() => { setSelectedId(null); setKind(f.kind); }}
                   className={[
-                    'cursor-pointer rounded-[10px] border-2 px-4 py-2 font-display text-sm font-bold transition-colors',
+                    'cursor-pointer rounded-[10px] border-2 px-3 py-2 font-display text-sm font-bold transition-colors sm:px-4',
                     active ? 'border-da-ink bg-da-cyan text-da-ink shadow-pop-sm' : 'border-da-line bg-da-panel-2 text-da-text hover:border-da-cyan',
                   ].join(' ')}
                 >
@@ -229,7 +240,45 @@ export default function HistoryPage() {
 
           {error && <p role="alert" className="rounded-[10px] border-2 border-da-pink px-3 py-2 text-sm text-da-pink">{error}</p>}
 
-          <div className="overflow-x-auto pb-2">
+          {/* Layar kecil: tiap match jadi kartu ringkas */}
+          <div className="flex flex-col gap-2.5 md:hidden">
+            {!loading && matches.length === 0 && (
+              <p className="rounded-[12px] border-2 border-dashed border-da-line py-10 text-center font-body text-sm text-da-dim">
+                Belum ada match di kategori ini.
+              </p>
+            )}
+            {matches.map((m) => {
+              const active = selected?.room_code === m.room_code;
+              return (
+                <button
+                  key={m.room_code}
+                  type="button"
+                  onClick={() => selectMatch(m.room_code)}
+                  className={[
+                    'flex cursor-pointer flex-col gap-2 rounded-[12px] border-2 px-3 py-2.5 text-left transition-colors',
+                    active ? 'border-da-cyan bg-da-panel-2' : 'border-da-line bg-da-panel hover:border-da-muted',
+                  ].join(' ')}
+                  aria-pressed={active}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <ResultBadge match={m} />
+                    <span className="font-mono text-[11px] text-da-dim">{timeAgo(m.finished_at)}</span>
+                  </span>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 truncate font-body text-[15px] font-bold text-da-text" title={(m.opponents || []).join(', ')}>{opponentLabel(m)}</span>
+                    <span className="shrink-0 font-mono text-xs font-medium text-da-muted">{KIND_LABEL[m.kind] || m.mode}</span>
+                  </span>
+                  <span className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs font-bold">
+                    <span className="text-da-green">trivia {m.stats?.trivia_correct ?? 0}/{m.stats?.trivia_total ?? 0}</span>
+                    <span className="text-da-pink">dmg {m.stats?.damage ?? 0}</span>
+                    <span className="text-da-yellow">+{m.reward ?? 0} G</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden overflow-x-auto pb-2 md:block">
             <div className="flex min-w-[720px] flex-col gap-3.5">
               <div className="grid grid-cols-[96px_1fr_110px_80px_84px_80px_110px] px-3 font-mono text-[11px] font-bold uppercase tracking-wide text-da-dim">
                 <span>Hasil</span><span>Lawan</span><span>Mode</span><span>Trivia</span><span>Damage</span><span>Gold</span><span>Waktu</span>
@@ -247,7 +296,7 @@ export default function HistoryPage() {
                   <button
                     key={m.room_code}
                     type="button"
-                    onClick={() => setSelectedId(m.room_code)}
+                    onClick={() => selectMatch(m.room_code)}
                     className={[
                       'grid cursor-pointer grid-cols-[96px_1fr_110px_80px_84px_80px_110px] items-center rounded-[12px] border-2 px-3 py-[9px] text-left transition-colors',
                       active ? 'border-da-cyan bg-da-panel-2' : 'border-da-line bg-da-panel hover:border-da-muted',
