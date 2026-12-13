@@ -17,6 +17,7 @@ import {
   Tag,
 } from '../components/ui';
 import { COLORS, avatarColor, effectInfo, initials } from '../components/ui/theme';
+import { SoundToggle } from '../components/BackgroundMusic';
 
 // ===== Angka game (sama dengan backend/config/game.php) =====
 const HP_MAX = 100;
@@ -827,7 +828,7 @@ export default function BattlePage() {
 
       {/* ===== Bar atas ===== */}
       <header className="relative z-10 mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-8">
-        <Chip className="min-w-0 max-w-[calc(100%-120px)] sm:max-w-none"><span className="min-w-0 truncate">{modeLabel} · room {roomCode}</span></Chip>
+        <Chip className="min-w-0 max-w-[calc(100%-170px)] sm:max-w-none"><span className="min-w-0 truncate">{modeLabel} · room {roomCode}</span></Chip>
         <Panel className="order-3 flex w-full items-center justify-center gap-3 rounded-[12px] px-4 py-1.5 shadow-[0_4px_0_0_#0a0c1a] sm:order-none sm:w-auto">
           <span className="shrink-0 whitespace-nowrap font-mono text-[13px] font-bold text-da-dim">GILIRAN {state?.turn_number || '–'}</span>
           {state?.status === 'ongoing' && (
@@ -839,9 +840,12 @@ export default function BattlePage() {
             {formatTime(secondsLeft)}
           </span>
         </Panel>
-        <Button variant="danger" size="sm" onClick={() => setConfirmSurrender(true)} disabled={busy || state?.status !== 'ongoing' || me?.is_eliminated}>
-          Menyerah
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <SoundToggle />
+          <Button variant="danger" size="sm" onClick={() => setConfirmSurrender(true)} disabled={busy || state?.status !== 'ongoing' || me?.is_eliminated}>
+            Menyerah
+          </Button>
+        </div>
       </header>
 
       {error && (

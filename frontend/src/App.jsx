@@ -13,6 +13,7 @@ import LeaderboardPage from './pages/LeaderboardPage';
 import ProfilePage from './pages/ProfilePage';
 import UiKitPage from './pages/UiKitPage';
 import { AdminLayout } from './pages/admin/adminKit';
+import { BackgroundMusic } from './components/BackgroundMusic';
 import AdminLoginPage from './pages/admin/AdminLoginPage';
 import AdminSummaryPage from './pages/admin/AdminSummaryPage';
 import AdminCardsPage from './pages/admin/AdminCardsPage';
@@ -30,6 +31,7 @@ export default function App() {
   return (
     <GameProvider>
       <BrowserRouter>
+        <BackgroundMusic />
         <Routes>
           <Route path="/" element={<LoginPage />} />
           <Route path="/ui-kit" element={<UiKitPage />} />

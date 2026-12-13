@@ -5,6 +5,7 @@ import { COLORS, initials } from './theme';
 import { AdminBadge, isAdminPlayer } from './index';
 import { DailyButton, DailyModal } from '../DailyRewards';
 import { InboxButton, InboxModal } from '../Inbox';
+import { SoundToggle } from '../BackgroundMusic';
 
 // Navbar UI v2 (Figma "Navbar" di halaman v2). Dipakai semua halaman pemain yang sudah v2.
 const NAV_ITEMS = [
@@ -79,6 +80,8 @@ export default function NavbarV2() {
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {/* AdminBadge memakai Tag (inline-flex), jadi disembunyikan lewat pembungkus supaya `hidden` tidak kalah urutan CSS */}
           {isAdminPlayer(user) && <span className="hidden sm:inline-flex"><AdminBadge /></span>}
+          {/* di layar kecil tombol musik pindah ke menu ≡ supaya logo tidak tertutup */}
+          <span className="hidden sm:flex"><SoundToggle /></span>
           <InboxButton />
           <DailyButton />
           <span className="hidden items-center gap-2 rounded-full border-2 border-da-line bg-da-inset py-[5px] pl-2 pr-3.5 sm:flex" title="Gold">
@@ -143,6 +146,7 @@ export default function NavbarV2() {
           {NAV_ITEMS.map((item) => (
             <NavLink key={item.to} to={item.to} className={navClass} onClick={() => setMenuOpen(false)}>{item.label}</NavLink>
           ))}
+          <SoundToggle withLabel className="col-span-2 sm:hidden" />
         </nav>
       )}
       <DailyModal />
