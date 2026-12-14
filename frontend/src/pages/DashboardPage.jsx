@@ -12,7 +12,7 @@ const MODES = [
   { key: 'bot', title: 'vs AI Bot', sub: 'latihan' },
   { key: 'pvp', title: 'PvP 1v1', sub: 'lawan pemain' },
   { key: 'ffa', title: 'Free-For-All', sub: '3–4 pemain', tag: 'BONUS' },
-  { key: 'team', title: 'Tim 2v2', sub: '2 lawan 2', tag: 'SEGERA', disabled: true },
+  { key: 'team', title: 'Tim 2v2', sub: '2 lawan 2', tag: 'lawan pemain dengan tim'},
 ];
 
 // true kalau layar setidaknya selebar breakpoint sm (640px)
