@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useGame } from '../context/GameContext';
+import { playSfx } from './BackgroundMusic';
 import { Button, Panel, Tag } from './ui';
 import { COLORS } from './ui/theme';
 
@@ -184,6 +185,7 @@ export function InboxModal() {
     try {
       const payload = await apiRequest(path, { method: 'POST' });
       setReward(payload.data.gold_received);
+      playSfx('coin');
       refreshUser?.().catch(() => {});
     } catch (err) {
       setError(err.message);

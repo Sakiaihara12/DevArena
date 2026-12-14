@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import { ArenaBackground, Button, CardBack, GameCard, Panel, Tag } from '../components/ui';
 import NavbarV2 from '../components/ui/NavbarV2';
+import { playSfx } from '../components/BackgroundMusic';
 import { COLORS, RARITY } from '../components/ui/theme';
 
 // Gacha v2: peluang, banner summon, pity, pull terakhir, dan animasi buka kartu.
@@ -67,6 +68,17 @@ function SummonResult({ results, onClose, onAgain, onInventory, canAgain }) {
   const single = results.length === 1;
   const legendary = allOpen && best.rarity === 5;
   const epic = allOpen && best.rarity === 4;
+
+  // bunyi tiap kartu terbuka sesuai bintangnya; kalau animasi dilewati, bunyikan kartu terbaik saja
+  const soundedUpTo = React.useRef(0);
+  useEffect(() => {
+    const from = soundedUpTo.current;
+    if (opened <= from) return;
+    soundedUpTo.current = opened;
+    const fresh = results.slice(from, opened);
+    const top = fresh.reduce((a, c) => (c.rarity > a.rarity ? c : a), fresh[0]);
+    playSfx(`card-${Math.min(5, Math.max(3, top.rarity))}`);
+  }, [opened, results]);
 
   // buka otomatis satu per satu
   useEffect(() => {
@@ -152,6 +164,7 @@ export default function GachaPage() {
     setLastCount(count);
     setResults(null);
     setCharging(true);
+    playSfx('gacha-pull');
     try {
       const [payload] = await Promise.all([
         apiRequest('/gacha/pull', { method: 'POST', body: { count } }),

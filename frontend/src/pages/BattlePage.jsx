@@ -17,7 +17,7 @@ import {
   Tag,
 } from '../components/ui';
 import { COLORS, avatarColor, effectInfo, initials } from '../components/ui/theme';
-import { SoundToggle } from '../components/BackgroundMusic';
+import { SoundToggle, playSfx } from '../components/BackgroundMusic';
 
 // ===== Angka game (sama dengan backend/config/game.php) =====
 const HP_MAX = 100;
@@ -463,7 +463,7 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
                   ref={i === 0 ? firstOption : undefined}
                   type="button"
                   disabled={answered || busy}
-                  onClick={() => setPicked(letter)}
+                  onClick={() => { setPicked(letter); playSfx('select'); }}
                   className="flex min-h-[54px] cursor-pointer items-center gap-3 rounded-[12px] border-3 px-3 py-2 text-left transition-colors disabled:cursor-default"
                   style={{ borderColor: border, background: bg, opacity: faded ? 0.55 : 1, boxShadow: isPicked && !answered ? `0 0 0 2px ${COLORS.cyan}55` : 'none' }}
                   aria-pressed={isPicked}
@@ -620,19 +620,31 @@ export default function BattlePage() {
     const effects = [];
     const shakes = {};
 
+    const sounds = new Set();
     next.players.forEach((p) => {
       const old = prev.players?.find((o) => o.user_id === p.user_id);
       if (!old) return;
+      if (p.is_eliminated && !old.is_eliminated) sounds.add('ko');
       const loss = Math.max(0, old.hp - p.hp) + Math.max(0, old.shield - p.shield);
       const healed = Math.max(0, p.hp - old.hp);
       const shielded = Math.max(0, p.shield - old.shield);
       const crit = Boolean(newAction?.correct && newAction.target_user_id === p.user_id);
       const id = `${Date.now()}-${p.user_id}-${Math.random()}`;
 
-      if (loss > 0) { effects.push({ id, userId: p.user_id, text: `−${loss}`, color: crit ? COLORS.yellow : COLORS.pink, crit }); shakes[p.user_id] = true; }
-      if (healed > 0) effects.push({ id: `${id}-h`, userId: p.user_id, text: `+${healed}`, color: COLORS.green, crit });
-      if (shielded > 0) effects.push({ id: `${id}-s`, userId: p.user_id, text: `+${shielded}`, color: COLORS.cyan, crit });
+      if (loss > 0) { effects.push({ id, userId: p.user_id, text: `−${loss}`, color: crit ? COLORS.yellow : COLORS.pink, crit }); shakes[p.user_id] = true; sounds.add('hit'); }
+      if (healed > 0) { effects.push({ id: `${id}-h`, userId: p.user_id, text: `+${healed}`, color: COLORS.green, crit }); sounds.add('heal'); }
+      if (shielded > 0) { effects.push({ id: `${id}-s`, userId: p.user_id, text: `+${shielded}`, color: COLORS.cyan, crit }); sounds.add('shield'); }
     });
+
+    // Satu efek suara utama per perubahan (KO > serang > heal > shield)
+    const mainSound = ['ko', 'hit', 'heal', 'shield'].find((name) => sounds.has(name));
+    if (mainSound) playSfx(mainSound);
+
+    // Match baru selesai → jingle menang / kalah
+    if (prev.status !== 'finished' && next.status === 'finished') {
+      const meNow = next.players.find((p) => p.user_id === next.me?.user_id);
+      setTimeout(() => playSfx(meNow?.is_winner ? 'win' : 'lose'), mainSound ? 600 : 0);
+    }
 
     if (effects.length) {
       setFx((list) => [...list, ...effects]);
@@ -647,6 +659,7 @@ export default function BattlePage() {
       const mine = next.current_turn_user_id === next.me?.user_id;
       const who = next.players.find((p) => p.user_id === next.current_turn_user_id)?.name;
       setBanner({ id: Date.now(), text: mine ? 'Giliranmu!' : `Giliran ${who || 'lawan'}`, mine });
+      if (mine) setTimeout(() => playSfx('your-turn'), mainSound ? 350 : 0);
       setTimeout(() => setBanner(null), 1400);
     }
   }, []);
@@ -738,6 +751,7 @@ export default function BattlePage() {
     try {
       playedAt.current = Date.now();
       const response = await playCard(roomCode, card.inventory_id, targetUserId);
+      playSfx('card-play');
       playedAt.current = Date.now();
       applyState(response);
       const q = response?.result?.question;
@@ -769,6 +783,7 @@ export default function BattlePage() {
     const card = stateRef.current?.me?.hand?.find((c) => c.inventory_id === question?.inventory_id);
     try {
       const response = await answerQuestion(roomCode, answer);
+      playSfx(response?.result?.correct ? 'correct' : 'wrong');
       setFeedback({ result: response.result, state: response, card });
     } catch (err) {
       setError(err.message);
@@ -776,6 +791,11 @@ export default function BattlePage() {
       setBusy(false);
     }
   }, [busy, question, answerQuestion, roomCode]);
+
+  // 5 detik terakhir giliranku → bunyi tik tiap detik
+  useEffect(() => {
+    if (myTurn && secondsLeft !== null && secondsLeft > 0 && secondsLeft <= 5) playSfx('tick');
+  }, [myTurn, secondsLeft]);
 
   // Waktu habis saat modal terbuka → kirim jawaban kosong (dianggap salah)
   useEffect(() => {
