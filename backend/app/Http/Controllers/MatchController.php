@@ -498,7 +498,7 @@ class MatchController extends Controller
      */
     private function present(GameMatch $match, ?int $viewerId = null): array
     {
-        $players = $match->players()->with('user:id,name,role')->get();
+        $players = $match->players()->with('user:id,name,role,avatar_path')->get();
 
         $data = [
             'room_code' => $match->room_code,
@@ -513,6 +513,7 @@ class MatchController extends Controller
             'players' => $players->map(fn (MatchPlayer $player) => [
                 'user_id' => $player->user_id,
                 'name' => $player->user?->name,
+                'avatar_url' => $player->user?->avatar_url,
                 'team_group' => $player->team_group,
                 'hp' => $player->hp,
                 'shield' => $player->shield,
