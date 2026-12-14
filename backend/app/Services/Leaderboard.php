@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 class Leaderboard
 {
     /**
-     * @return Collection<int, array{rank:int, user_id:int, name:string, matches_played:int, wins:int, losses:int, win_rate:int}>
+     * @return Collection<int, array{rank:int, user_id:int, name:string, avatar_url:?string, matches_played:int, wins:int, losses:int, win_rate:int}>
      */
     public static function ranking(): Collection
     {
@@ -30,8 +30,8 @@ class Leaderboard
             // Akun admin pemain tidak ikut peringkat (bisa dimatikan di config/game.php)
             ->when(config('game.admin_privileges.hide_from_leaderboard'),
                 fn ($query) => $query->where('users.role', '!=', User::ROLE_ADMIN))
-            ->groupBy('users.id', 'users.name')
-            ->selectRaw('users.id as user_id, users.name, COUNT(*) as matches_played, SUM(CASE WHEN match_players.is_winner THEN 1 ELSE 0 END) as wins')
+            ->groupBy('users.id', 'users.name', 'users.avatar_path')
+            ->selectRaw('users.id as user_id, users.name, users.avatar_path, COUNT(*) as matches_played, SUM(CASE WHEN match_players.is_winner THEN 1 ELSE 0 END) as wins')
             ->get()
             ->map(function ($row) {
                 $played = (int) $row->matches_played;
@@ -40,6 +40,7 @@ class Leaderboard
                 return [
                     'user_id' => (int) $row->user_id,
                     'name' => $row->name,
+                    'avatar_url' => $row->avatar_path ? url('storage/'.$row->avatar_path) : null,
                     'matches_played' => $played,
                     'wins' => $wins,
                     'losses' => $played - $wins,

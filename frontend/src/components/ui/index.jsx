@@ -187,8 +187,8 @@ export function Stars({ count = 3, color, className }) {
 /* ================= Pemain ================= */
 
 export function Avatar({ name, src, color = COLORS.cyan, size = 52, dimmed = false, className }) {
-  const [broken, setBroken] = React.useState(false);
-  const showPhoto = src && !broken && !dimmed;
+  const [brokenSrc, setBrokenSrc] = React.useState(null); // foto yang gagal dimuat; src baru dicoba lagi
+  const showPhoto = src && brokenSrc !== src && !dimmed;
 
   return (
     <div
@@ -203,7 +203,7 @@ export function Avatar({ name, src, color = COLORS.cyan, size = 52, dimmed = fal
       }}
     >
       {showPhoto ? (
-        <img src={src} alt={`Foto profil ${name || ''}`} className="size-full object-cover" onError={() => setBroken(true)} />
+        <img src={src} alt={`Foto profil ${name || ''}`} className="size-full object-cover" onError={() => setBrokenSrc(src)} />
       ) : (
         initials(name)
       )}

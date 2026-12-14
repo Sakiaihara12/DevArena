@@ -36,7 +36,7 @@ function WaitingRoom({ room, myId, onCancel, onStart, busy }) {
 
   const renderSlot = (p, i) => (p ? (
     <div className="flex min-w-[200px] flex-1 items-center gap-3 rounded-[16px] border-3 border-da-ink bg-da-panel-2 px-4 py-3 shadow-pop-sm">
-      <Avatar name={p.name} color={p.user_id === myId ? COLORS.pink : avatarColor(i)} size={44} />
+      <Avatar name={p.name} src={p.avatar_url} color={p.user_id === myId ? COLORS.pink : avatarColor(i)} size={44} />
       <div className="min-w-0">
         <p className="truncate font-display text-base font-extrabold text-da-text">{p.name}{p.user_id === myId ? ' (kamu)' : ''}</p>
         <p className="font-mono text-[11px] text-da-green">✓ siap{p.user_id === room.host_user_id ? ' · host' : ''}</p>

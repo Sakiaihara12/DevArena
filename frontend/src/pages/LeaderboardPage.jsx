@@ -24,7 +24,7 @@ function PodiumCard({ slot, player, isMe }) {
       <span className="font-mono text-[11px] font-bold tracking-[0.15em]" style={{ color: slot.color }}>{slot.label}</span>
       {player ? (
         <>
-          <Avatar name={player.name} color={isMe ? COLORS.cyan : slot.color} size={64} />
+          <Avatar name={player.name} src={player.avatar_url} color={isMe ? COLORS.cyan : slot.color} size={64} />
           <p className="max-w-full truncate font-display text-xl font-extrabold">{player.name}{isMe && <span className="text-da-cyan"> (kamu)</span>}</p>
           <div className="flex flex-wrap justify-center gap-3 font-mono text-xs">
             <span className="text-da-cyan">{player.wins} menang</span>
@@ -127,7 +127,7 @@ export default function LeaderboardPage() {
                         <td className="rounded-l-[10px] px-2 py-2.5 font-display sm:px-3 text-base font-extrabold" style={{ color: rankColor(p.rank) }}>#{p.rank}</td>
                         <td className="max-w-0 px-2 sm:px-3">
                           <span className="flex min-w-0 items-center gap-2.5">
-                            <Avatar name={p.name} size={30} color={mine ? COLORS.cyan : avatarColor(i)} />
+                            <Avatar name={p.name} src={p.avatar_url} size={30} color={mine ? COLORS.cyan : avatarColor(i)} />
                             <span className={`truncate font-body text-sm font-bold ${mine ? 'text-da-cyan' : ''}`}>{p.name}{mine && ' (kamu)'}</span>
                           </span>
                         </td>
