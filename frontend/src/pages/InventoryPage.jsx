@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useGame } from '../context/GameContext';
 import { ArenaBackground, Button, Chip, GameCard, Panel, Tag } from '../components/ui';
 import NavbarV2 from '../components/ui/NavbarV2';
+import { playSfx } from '../components/BackgroundMusic';
 import { COLORS, RARITY, effectInfo } from '../components/ui/theme';
 
 // Inventory & Upgrade v2: grid koleksi + panel detail/upgrade kartu yang dipilih.
@@ -146,6 +147,7 @@ export default function InventoryPage() {
     setMessage(null);
     try {
       await upgradeCard(selected.id, method);
+      playSfx('level-up');
       setMessage({ ok: true, text: `${selected.name} naik ke Lv.${selected.level + 1}!` });
     } catch (err) {
       setMessage({ ok: false, text: err.message });

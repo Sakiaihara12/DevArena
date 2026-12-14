@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGame } from '../context/GameContext';
 import { ArenaBackground, Button, GameCard, MenuButton, Panel, Tag } from '../components/ui';
 import NavbarV2 from '../components/ui/NavbarV2';
+import { playSfx } from '../components/BackgroundMusic';
 import { useDailyAutoOpen } from '../components/DailyRewards';
 import { COLORS } from '../components/ui/theme';
 
@@ -169,7 +170,7 @@ export default function DashboardPage() {
                     role="radio"
                     aria-checked={active}
                     disabled={m.disabled}
-                    onClick={() => setMode(m.key)}
+                    onClick={() => { setMode(m.key); playSfx('select'); }}
                     className={[
                       'flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] px-2 py-2.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-45',
                       active ? 'bg-da-cyan text-da-ink' : 'text-da-text hover:bg-da-panel',

@@ -1,5 +1,6 @@
 import React, { useEffect, useSyncExternalStore, useState } from 'react';
 import { useGame } from '../context/GameContext';
+import { playSfx } from './BackgroundMusic';
 import { Button, GameCard, Panel, Tag } from './ui';
 import { COLORS } from './ui/theme';
 
@@ -194,6 +195,7 @@ export function DailyModal() {
       const payload = await apiRequest(path, { method: 'POST' });
       dailyStore.setStatus(payload.data.status);
       setResult(payload.data);
+      playSfx('coin');
       refreshUser?.().catch(() => {});
       if (payload.data.claimed.some((c) => c.card)) refreshInventory?.().catch(() => {});
     } catch (err) {
