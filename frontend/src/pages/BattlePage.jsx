@@ -168,11 +168,11 @@ function OpponentPanel({ player, index, compact, mini, isTurn, isTeammate, targe
             player={player}
             out={out}
             hpColor={hpColor}
-            avatar={<Avatar name={player.name} color={isTeammate ? COLORS.green : avatarColor(index)} size={28} dimmed={out} className="!border-2" />}
+            avatar={<Avatar name={player.name} src={player.avatar_url} color={isTeammate ? COLORS.green : avatarColor(index)} size={28} dimmed={out} className="!border-2" />}
           />
         ) : (
         <>
-        <Avatar name={player.name} color={isTeammate ? COLORS.green : avatarColor(index)} size={compact ? 44 : 64} dimmed={out} />
+        <Avatar name={player.name} src={player.avatar_url} color={isTeammate ? COLORS.green : avatarColor(index)} size={compact ? 44 : 64} dimmed={out} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-2">
@@ -231,7 +231,7 @@ function PlayerPanel({ player, ram, fx, shaking }) {
     <div className={`relative ${shaking ? 'ba-shake' : ''}`}>
       <Panel className="flex flex-col gap-3 rounded-[20px] py-4 pl-[18px] pr-5">
         <div className="flex items-center gap-3">
-          <Avatar name={player.name} color={COLORS.cyan} />
+          <Avatar name={player.name} src={player.avatar_url} color={COLORS.cyan} />
           <div className="min-w-0">
             <p className="truncate font-display text-[19px] font-extrabold leading-6 text-da-text">{player.name}</p>
             <p className="font-mono text-xs font-bold text-da-cyan">HP {player.hp} / {HP_MAX} · shield {player.shield}</p>
@@ -372,7 +372,7 @@ function TurnOrder({ order, players, currentId, myId }) {
           <React.Fragment key={id}>
             {i > 0 && <span className="text-[10px] text-da-faint">›</span>}
             <span
-              className="flex size-7 items-center justify-center rounded-[7px] border-2 font-display text-[11px] font-extrabold"
+              className="flex size-7 items-center justify-center overflow-hidden rounded-[7px] border-2 font-display text-[11px] font-extrabold"
               style={{
                 background: p.is_eliminated ? COLORS.line : id === myId ? COLORS.cyan : avatarColor(others.indexOf(p)),
                 color: p.is_eliminated ? COLORS.dim : COLORS.ink,
@@ -381,7 +381,9 @@ function TurnOrder({ order, players, currentId, myId }) {
               }}
               title={p.name}
             >
-              {initials(p.name)}
+              {p.avatar_url && !p.is_eliminated
+                ? <img src={p.avatar_url} alt="" className="size-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                : initials(p.name)}
             </span>
           </React.Fragment>
         );
