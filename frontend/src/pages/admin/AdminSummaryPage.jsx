@@ -39,7 +39,7 @@ export default function AdminSummaryPage() {
       <AdminTitle crumb="ringkasan" title="Ringkasan" />
       {error && <p role="alert" className="mb-5 rounded-[10px] border-2 border-da-pink px-3 py-2 text-sm text-da-pink">{error}</p>}
 
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total kartu" value={cards?.total} color={COLORS.cyan}
           sub={cards ? `${cards.by_rarity[5]} × 5★ / ${cards.by_rarity[4]} × 4★ / ${cards.by_rarity[3]} × 3★` : ''} />
         <StatCard label="Bank soal" value={questions?.total} color={COLORS.yellow}
@@ -50,7 +50,7 @@ export default function AdminSummaryPage() {
           sub={data ? `vs Bot ${data.matches.bot_percent}% · PvP ${data.matches.pvp_percent}%` : ''} />
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
+      <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Panel className="flex flex-col gap-4 rounded-[18px] p-6">
           <h2 className="font-display text-lg font-extrabold">Kartu per rarity</h2>
           {[5, 4, 3].map((r) => {

@@ -17,6 +17,7 @@ import {
   Tag,
 } from '../components/ui';
 import { COLORS, avatarColor, effectInfo, initials } from '../components/ui/theme';
+import { SoundToggle } from '../components/BackgroundMusic';
 
 // ===== Angka game (sama dengan backend/config/game.php) =====
 const HP_MAX = 100;
@@ -49,16 +50,16 @@ const BATTLE_CSS = `
 // ===== Helper =====
 const actionKey = (a) => (a ? `${a.turn}-${a.user_id}-${a.card}-${a.value}-${a.target_user_id}` : '');
 
-function useIsWide() {
-  const query = '(min-width: 1024px)';
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+function useMediaQuery(query) {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
   useEffect(() => {
     const mq = window.matchMedia(query);
-    const onChange = () => setWide(mq.matches);
+    const onChange = () => setMatch(mq.matches);
+    onChange();
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return wide;
+  }, [query]);
+  return match;
 }
 
 function useSecondsLeft(deadline) {
@@ -114,7 +115,30 @@ function FloatingNumbers({ items }) {
   ));
 }
 
-function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable, isTarget, onTarget, fx, shaking }) {
+// Kotak kecil satu lawan, dipakai kalau lawannya lebih dari satu di layar < lg (FFA / 2v2)
+function MiniStats({ player, out, hpColor, avatar }) {
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        {avatar}
+        <span className="line-clamp-2 min-w-0 flex-1 break-words font-display text-[13px] font-extrabold leading-4 sm:text-base sm:leading-5" title={player.name}>{player.name}</span>
+      </div>
+      <HpBar hp={player.hp} shield={player.shield} color={hpColor} height={10} />
+      <div className="flex items-center justify-between gap-1 font-mono text-[11px] font-bold">
+        <span style={{ color: out ? COLORS.dim : hpColor }}>{out ? 'OUT' : `${player.hp} HP`}</span>
+        {!out && player.shield > 0 && <span className="text-da-cyan">+{player.shield}</span>}
+      </div>
+      {!out && (
+        <div className="hidden flex-wrap gap-x-2.5 font-mono text-[10px] text-da-muted sm:flex">
+          <span>tangan {player.hand_count}</span>
+          <span>deck {player.draw_count}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function OpponentPanel({ player, index, compact, mini, isTurn, isTeammate, targetable, isTarget, onTarget, fx, shaking }) {
   const out = player.is_eliminated;
   const hpColor = isTeammate ? COLORS.green : COLORS.pink;
   const targetColor = isTeammate ? COLORS.green : COLORS.pink; // rekan = target heal/shield, lawan = target serangan
@@ -133,25 +157,36 @@ function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable,
     >
       <Panel
         className={[
-          'flex items-center gap-4',
-          compact ? 'px-4 py-3' : 'py-3.5 pl-[18px] pr-5',
+          mini ? 'flex flex-col gap-1.5 rounded-[14px] px-2.5 pb-2 pt-2.5' : 'flex items-center gap-4',
+          !mini && (compact ? 'px-4 py-3' : 'py-3.5 pl-[18px] pr-5'),
           out && 'opacity-50',
         ].filter(Boolean).join(' ')}
         style={isTarget || targetable ? { borderColor: targetColor, boxShadow: `0 0 0 3px ${targetColor}55, 0 7px 0 0 ${COLORS.ink}` } : isTurn ? { boxShadow: `0 0 0 3px ${COLORS.yellow}88, 0 7px 0 0 ${COLORS.ink}` } : undefined}
       >
+        {mini ? (
+          <MiniStats
+            player={player}
+            out={out}
+            hpColor={hpColor}
+            avatar={<Avatar name={player.name} color={isTeammate ? COLORS.green : avatarColor(index)} size={28} dimmed={out} className="!border-2" />}
+          />
+        ) : (
+        <>
         <Avatar name={player.name} color={isTeammate ? COLORS.green : avatarColor(index)} size={compact ? 44 : 64} dimmed={out} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className={`truncate font-display font-extrabold leading-6 ${compact ? 'text-base' : 'text-xl'} ${out ? 'text-da-dim' : 'text-da-text'}`}>
-              {player.name}
-              {isTeammate && <span className="ml-2 align-middle"><Tag color={COLORS.green}>rekan</Tag></span>}
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={`truncate font-display font-extrabold leading-6 ${compact ? 'text-base' : 'text-xl'} ${out ? 'text-da-dim' : 'text-da-text'}`} title={player.name}>
+                {player.name}
+              </span>
+              {isTeammate && <Tag color={COLORS.green} className="shrink-0">rekan</Tag>}
             </span>
             <span className="shrink-0 font-mono text-[13px] font-bold" style={{ color: out ? COLORS.dim : hpColor }}>
               {out ? 'TERELIMINASI' : `HP ${player.hp} / ${HP_MAX}`}
             </span>
           </div>
           <HpBar hp={player.hp} shield={player.shield} color={hpColor} />
-          <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] font-medium text-da-muted">
+          <div className={`flex flex-wrap gap-y-0.5 font-mono text-[11px] font-medium text-da-muted ${compact ? 'gap-x-2.5' : 'gap-x-3'}`}>
             {out ? (
               <span>urutan dilewati</span>
             ) : (
@@ -164,9 +199,11 @@ function OpponentPanel({ player, index, compact, isTurn, isTeammate, targetable,
             )}
           </div>
         </div>
+        </>
+        )}
       </Panel>
       {isTarget && (
-        <span className="absolute -top-3 right-4 rotate-3"><Tag color={targetColor} outlined>◎ TARGET</Tag></span>
+        <span className={`absolute -top-3 rotate-3 ${mini ? 'right-1' : 'right-4'}`}><Tag color={targetColor} outlined>◎ TARGET</Tag></span>
       )}
       <FloatingNumbers items={fx} />
     </Root>
@@ -214,12 +251,12 @@ function PlayerPanel({ player, ram, fx, shaking }) {
   );
 }
 
-function BattleLog({ entries, myId, isFfa }) {
+function BattleLog({ entries, myId, isFfa, short = false, className = '' }) {
   return (
-    <Panel className="flex flex-col gap-2 rounded-[16px] px-4 pb-4 pt-3.5 lg:min-h-[236px]">
+    <Panel className={`flex-col gap-2 rounded-[16px] px-4 pb-4 pt-3.5 ${className}`}>
       <p className="font-display text-base font-extrabold text-da-text">Log battle</p>
       {entries.length === 0 && <p className="font-mono text-[11px] text-da-dim">Belum ada aksi. Mainkan kartu pertama!</p>}
-      <ul className="flex max-h-[180px] flex-col gap-2 overflow-y-auto pr-1">
+      <ul className={`flex flex-col gap-2 overflow-y-auto pr-1 ${short ? 'max-h-[110px]' : 'max-h-[180px]'}`}>
         {entries.map((entry, i) => {
           const { text, color } = describeLog(entry, myId, isFfa);
           return (
@@ -234,12 +271,13 @@ function BattleLog({ entries, myId, isFfa }) {
   );
 }
 
-function PlayZone({ action, myId }) {
+// big = layar lebar dan cukup tinggi; selain itu area kartu dibuat pendek supaya tangan tetap terlihat
+function PlayZone({ action, myId, big }) {
   const key = actionKey(action);
   if (!action) {
     return (
-      <div className="flex h-[250px] flex-col items-center justify-center gap-2 text-center">
-        <div className="flex h-[210px] w-[150px] items-center justify-center rounded-[14px] border-2 border-dashed border-da-line">
+      <div className={`flex flex-col items-center justify-center gap-2 text-center ${big ? 'h-[250px]' : 'h-[150px]'}`}>
+        <div className={`flex items-center justify-center rounded-[14px] border-2 border-dashed border-da-line ${big ? 'h-[210px] w-[150px]' : 'h-[130px] w-[94px]'}`}>
           <span className="font-mono text-xs text-da-faint">area kartu</span>
         </div>
       </div>
@@ -258,33 +296,33 @@ function PlayZone({ action, myId }) {
     <div className="relative flex flex-col items-center gap-2" key={key}>
       <div className="ba-card-in relative">
         {action.card_info ? (
-          <GameCard card={action.card_info} size="sm" style={{ opacity: 0.95 }} />
+          <GameCard card={action.card_info} size={big ? 'sm' : 'xs'} style={{ opacity: 0.95 }} />
         ) : (
-          <CardBack size="sm" />
+          <CardBack size={big ? 'sm' : 'xs'} />
         )}
         <span
-          className="ba-wobble absolute -right-24 top-4 font-display text-[44px] font-extrabold leading-none"
+          className={`ba-wobble absolute top-4 font-display font-extrabold leading-none ${big ? '-right-24 text-[44px]' : '-right-16 text-[34px]'}`}
           style={{ color: action.correct ? COLORS.yellow : info.color, textShadow: `0 4px 0 ${COLORS.ink}` }}
         >
           {sign}{action.value}
         </span>
         {action.correct && (
-          <span className="ba-wobble absolute -right-28 top-16"><Tag color={COLORS.yellow} outlined>KRITIKAL ×{CRIT_MULTIPLIER}</Tag></span>
+          <span className={`ba-wobble absolute ${big ? '-right-28 top-16' : '-right-16 top-14'}`}><Tag color={COLORS.yellow} outlined>KRITIKAL ×{CRIT_MULTIPLIER}</Tag></span>
         )}
       </div>
-      <Chip className="text-[11px]">kartu terakhir ({who}) · {summary}</Chip>
+      <Chip className="max-w-full text-center text-[11px]">kartu terakhir ({who}) · {summary}</Chip>
     </div>
   );
 }
 
-function HandFan({ hand, ram, canPlay, wide, onPlay, selectedId }) {
+function HandFan({ hand, ram, canPlay, wide, tall, onPlay, selectedId }) {
   const n = hand.length;
   if (n === 0) {
     return <p className="py-10 text-center font-mono text-xs text-da-dim">Tidak ada kartu di tangan.</p>;
   }
 
   return (
-    <div className="flex items-end justify-center" style={{ minHeight: wide ? 280 : 200 }}>
+    <div className="flex items-end justify-center pt-4" style={{ minHeight: wide ? (tall ? 280 : 240) : 190 }}>
       {hand.map((card, i) => {
         const offset = i - (n - 1) / 2;
         const tooExpensive = Number(card.cost) > Number(ram);
@@ -294,7 +332,8 @@ function HandFan({ hand, ram, canPlay, wide, onPlay, selectedId }) {
             className="relative transition-transform duration-200"
             style={{
               transform: `rotate(${offset * 6}deg) translateY(${Math.abs(offset) * 14}px)`,
-              margin: wide ? '0 6px' : '0 -6px',
+              // kartu xs lebarnya 120px; tumpukan dihitung dari lebar layar (min. -6px, maks. -40px per sisi)
+              margin: wide || n < 2 ? '0 6px' : `0 max(-40px, min(-6px, calc((100vw - 40px - ${n * 120}px) / ${2 * (n - 1)})))`,
               zIndex: selectedId === card.inventory_id ? 10 : 1,
             }}
           >
@@ -303,7 +342,7 @@ function HandFan({ hand, ram, canPlay, wide, onPlay, selectedId }) {
             )}
             <GameCard
               card={card}
-              size={wide ? 'md' : 'xs'}
+              size={wide ? (tall ? 'md' : 'sm') : 'xs'}
               interactive={canPlay && !tooExpensive}
               disabled={!canPlay || tooExpensive}
               selected={selectedId === card.inventory_id}
@@ -372,8 +411,8 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
   const barWidth = answered ? 100 : Math.max(0, Math.min(100, ((secondsLeft ?? TURN_SECONDS) / TURN_SECONDS) * 100));
 
   return (
-    <div className="ba-fade fixed inset-0 z-40 flex items-center justify-center bg-[#0a0c1a]/70 p-4 backdrop-blur-[2px]">
-      <div role="dialog" aria-modal="true" aria-labelledby="trivia-title" className="ba-rise w-full max-w-[740px]">
+    <div className="ba-fade fixed inset-0 z-40 flex overflow-y-auto bg-[#0a0c1a]/70 p-3 backdrop-blur-[2px] sm:p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="trivia-title" className="ba-rise m-auto w-full max-w-[740px]">
         <Panel className="flex flex-col gap-4 rounded-[20px] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -399,7 +438,7 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
             {question?.question || 'Jawab soal untuk menjalankan kartu.'}
           </h2>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {options.map(([letter, text], i) => {
               const isPicked = picked === letter;
               const isCorrect = answered && letter === correctLetter;
@@ -483,8 +522,8 @@ function TriviaModal({ question, card, secondsLeft, picked, setPicked, onSubmit,
 
 function ConfirmSurrender({ onCancel, onConfirm, busy }) {
   return (
-    <div className="ba-fade fixed inset-0 z-50 flex items-center justify-center bg-[#0a0c1a]/70 p-4">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="surrender-title" className="ba-rise w-full max-w-[420px]">
+    <div className="ba-fade fixed inset-0 z-50 flex overflow-y-auto bg-[#0a0c1a]/70 p-4">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="surrender-title" className="ba-rise m-auto w-full max-w-[420px]">
         <Panel className="flex flex-col gap-4 p-6 text-center">
           <h2 id="surrender-title" className="font-display text-2xl font-extrabold text-da-text">Yakin menyerah?</h2>
           <p className="font-body text-sm text-da-muted">Kamu langsung kalah dan tereliminasi dari match ini.</p>
@@ -505,9 +544,9 @@ function ResultOverlay({ me, players, isTeam, onLobby, onHistory }) {
   const color = won ? COLORS.yellow : COLORS.pink;
 
   return (
-    <div className="ba-fade fixed inset-0 z-50 flex items-center justify-center bg-[#0a0c1a]/75 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="result-title" className="ba-rise w-full max-w-[420px]">
-        <Panel className="flex flex-col items-center gap-4 rounded-[22px] p-8 text-center">
+    <div className="ba-fade fixed inset-0 z-50 flex overflow-y-auto bg-[#0a0c1a]/75 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="result-title" className="ba-rise m-auto w-full max-w-[420px]">
+        <Panel className="flex flex-col items-center gap-4 rounded-[22px] p-6 text-center sm:p-8">
           <Chip>{ffa ? `Free-For-All · ${players.length} pemain` : isTeam ? 'Tim 2v2' : 'Match 1v1'}</Chip>
           <h2 id="result-title" className="ba-wobble font-display text-6xl font-extrabold leading-none" style={{ color, textShadow: `0 5px 0 ${COLORS.ink}`, transform: 'rotate(-2deg)' }}>
             {title}
@@ -538,7 +577,8 @@ export default function BattlePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, checkRoom, playCard, answerQuestion, endTurn, surrender, refreshUser, refreshHistory } = useGame();
-  const wide = useIsWide();
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const tall = useMediaQuery('(min-height: 861px)'); // layar laptop pendek (mis. 1366×768) memakai ukuran kartu lebih kecil
 
   // Kode room dari Lobby, atau dari sessionStorage kalau halaman di-refresh
   const roomCode = useMemo(() => {
@@ -678,6 +718,10 @@ export default function BattlePage() {
   const aliveAllies = isTeam ? others.filter((p) => p.team_group === myTeam && !p.is_eliminated) : [];
   const supportTargeting = Boolean(targeting) && targeting.effect_type !== 'damage';
   const isFfa = players.length > 2;
+  // 2v2: baris atas hanya lawan, rekan ditaruh di samping panelmu. Mode lain: semua pemain lain di atas.
+  const topPlayers = isTeam ? enemies : others;
+  const allies = isTeam ? others.filter((p) => p.team_group === myTeam) : [];
+  const multi = topPlayers.length > 1;
   const myTurn = state?.status === 'ongoing' && state?.current_turn_user_id === myId && !me?.is_eliminated;
   const ram = state?.me?.ram ?? me?.ram ?? 0;
   const hand = state?.me?.hand || [];
@@ -784,21 +828,24 @@ export default function BattlePage() {
 
       {/* ===== Bar atas ===== */}
       <header className="relative z-10 mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-8">
-        <Chip>{modeLabel} · room {roomCode}</Chip>
-        <Panel className="flex items-center gap-3 rounded-[12px] px-4 py-1.5 shadow-[0_4px_0_0_#0a0c1a]">
-          <span className="font-mono text-[13px] font-bold text-da-dim">GILIRAN {state?.turn_number || '–'}</span>
+        <Chip className="min-w-0 max-w-[calc(100%-170px)] sm:max-w-none"><span className="min-w-0 truncate">{modeLabel} · room {roomCode}</span></Chip>
+        <Panel className="order-3 flex w-full items-center justify-center gap-3 rounded-[12px] px-4 py-1.5 shadow-[0_4px_0_0_#0a0c1a] sm:order-none sm:w-auto">
+          <span className="shrink-0 whitespace-nowrap font-mono text-[13px] font-bold text-da-dim">GILIRAN {state?.turn_number || '–'}</span>
           {state?.status === 'ongoing' && (
             myTurn
               ? <span className="rounded-[8px] border-2 border-da-ink bg-da-cyan px-2.5 py-0.5 font-display text-base font-extrabold text-da-ink">Giliranmu</span>
-              : <span className="rounded-[8px] border-2 border-da-line bg-da-inset px-2.5 py-0.5 font-display text-base font-extrabold text-da-muted">{turnPlayer?.name || 'Lawan'}</span>
+              : <span className="max-w-[150px] truncate rounded-[8px] border-2 border-da-line bg-da-inset px-2.5 py-0.5 font-display text-base font-extrabold text-da-muted sm:max-w-[220px]" title={turnPlayer?.name}>{turnPlayer?.name || 'Lawan'}</span>
           )}
           <span className="font-mono text-lg font-bold" style={{ color: secondsLeft !== null && secondsLeft <= 10 ? COLORS.pink : COLORS.yellow }}>
             {formatTime(secondsLeft)}
           </span>
         </Panel>
-        <Button variant="danger" size="sm" onClick={() => setConfirmSurrender(true)} disabled={busy || state?.status !== 'ongoing' || me?.is_eliminated}>
-          Menyerah
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <SoundToggle />
+          <Button variant="danger" size="sm" onClick={() => setConfirmSurrender(true)} disabled={busy || state?.status !== 'ongoing' || me?.is_eliminated}>
+            Menyerah
+          </Button>
+        </div>
       </header>
 
       {error && (
@@ -817,22 +864,27 @@ export default function BattlePage() {
           <p className="font-mono text-xs text-da-dim">{players.length} / {state.max_players} pemain</p>
         </div>
       ) : (
-        <main className="relative mx-auto flex max-w-[1440px] flex-col gap-4 px-4 pb-8 lg:px-8">
+        <main className="relative mx-auto flex max-w-[1440px] flex-col gap-4 px-4 pb-28 lg:px-8 lg:pb-8">
           {/* ===== Lawan ===== */}
           <section className="flex flex-col items-center gap-3">
             {isFfa && state.turn_order?.length > 0 && (
               <TurnOrder order={state.turn_order} players={players} currentId={state.current_turn_user_id} myId={myId} />
             )}
-            <div className={`flex w-full flex-wrap items-center justify-center gap-4 ${others.length > 1 ? '' : 'lg:pr-[220px]'}`}>
-              {others.map((p, i) => {
+            <div
+              className={multi
+                ? `mx-auto grid w-full gap-2.5 sm:gap-4 ${topPlayers.length >= 3 ? 'grid-cols-3 lg:max-w-[1180px]' : 'grid-cols-2 lg:max-w-[860px]'}`
+                : 'flex w-full flex-wrap items-center justify-center gap-4 lg:pr-[220px]'}
+            >
+              {topPlayers.map((p) => {
                 const teammate = isTeam && p.team_group === myTeam;
                 const targetable = Boolean(targeting) && !p.is_eliminated && (supportTargeting ? teammate : !teammate);
                 return (
-                  <div key={p.user_id} className={others.length > 1 ? 'w-full sm:w-[calc(50%-8px)] lg:w-[330px]' : 'flex w-full max-w-[740px] items-center gap-6'}>
+                  <div key={p.user_id} className={multi ? 'min-w-0' : 'flex w-full max-w-[740px] items-center gap-6'}>
                     <OpponentPanel
                       player={p}
-                      index={i}
-                      compact={others.length > 1}
+                      index={others.indexOf(p)}
+                      compact={multi}
+                      mini={multi && !wide}
                       isTurn={state.current_turn_user_id === p.user_id}
                       isTeammate={teammate}
                       targetable={targetable}
@@ -841,43 +893,58 @@ export default function BattlePage() {
                       fx={fxFor(p.user_id)}
                       shaking={shaking[p.user_id]}
                     />
-                    {others.length === 1 && <OpponentHand count={p.hand_count} />}
+                    {!multi && <OpponentHand count={p.hand_count} />}
                   </div>
                 );
               })}
             </div>
           </section>
 
-          {/* ===== Banner pilih target (FFA) ===== */}
-          {targeting && (
-            <div
-              className="ba-rise mx-auto flex flex-wrap items-center justify-center gap-3 rounded-[14px] border-3 bg-da-panel px-5 py-3 shadow-pop"
-              style={{ borderColor: supportTargeting ? COLORS.green : COLORS.pink }}
-            >
-              <span className="font-display text-xl font-extrabold" style={{ color: supportTargeting ? COLORS.green : COLORS.pink }}>
-                {supportTargeting ? 'Pilih rekan' : 'Pilih target'}
-              </span>
-              <span className="font-body text-sm text-da-text">untuk {targeting.name} ({effectInfo(targeting.effect_type).short} {targeting.attack}) · lalu jawab trivia</span>
-              {supportTargeting && (
-                <Button size="sm" onClick={() => doPlay(targeting)}>Diri sendiri</Button>
-              )}
-              <Button variant="ghost" size="sm" onClick={() => setTargeting(null)}>Batal</Button>
-            </div>
-          )}
-
           {/* ===== Tengah: kartu terakhir + log ===== */}
-          <section className="grid items-start gap-4 lg:grid-cols-[1fr_288px]">
-            <div className="flex justify-center lg:pl-[288px]">
-              <PlayZone action={state.last_action} myId={myId} />
+          <section className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_288px]">
+            <div className="relative flex justify-center lg:pl-[288px]">
+              {/* Banner pilih target (FFA / 2v2): melayang di atas area kartu supaya layout tidak bergeser */}
+              {targeting && (
+                <div
+                  className="ba-rise absolute inset-x-0 top-0 z-10 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-[14px] border-3 bg-da-panel px-4 py-2.5 shadow-pop sm:px-5 sm:py-3"
+                  style={{ borderColor: supportTargeting ? COLORS.green : COLORS.pink }}
+                >
+                  <span className="font-display text-xl font-extrabold" style={{ color: supportTargeting ? COLORS.green : COLORS.pink }}>
+                    {supportTargeting ? 'Pilih rekan' : 'Pilih target'}
+                  </span>
+                  <span className="font-body text-sm text-da-text">untuk {targeting.name} ({effectInfo(targeting.effect_type).short} {targeting.attack}) · lalu jawab trivia</span>
+                  {supportTargeting && (
+                    <Button size="sm" onClick={() => doPlay(targeting)}>Diri sendiri</Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setTargeting(null)}>Batal</Button>
+                </div>
+              )}
+              <PlayZone action={state.last_action} myId={myId} big={wide && tall} />
             </div>
-            <BattleLog entries={state.log || []} myId={myId} isFfa={isFfa} />
+            {/* desktop: log di samping area kartu; HP: log dipindah ke paling bawah */}
+            <BattleLog entries={state.log || []} myId={myId} isFfa={isFfa} short={!tall} className={`hidden lg:flex ${tall ? 'lg:min-h-[236px]' : ''}`} />
           </section>
 
           <div className="h-0.5 w-full bg-da-line" aria-hidden />
 
           {/* ===== Bawah: pemain, tangan, tumpukan ===== */}
-          <section className="grid items-end gap-6 lg:grid-cols-[360px_1fr_230px]">
-            <div className="order-2 lg:order-1">
+          <section className="grid grid-cols-1 items-end gap-6 lg:grid-cols-[360px_minmax(0,1fr)_230px]">
+            <div className="order-2 flex flex-col gap-3 lg:order-1">
+              {allies.map((p) => (
+                <OpponentPanel
+                  key={p.user_id}
+                  player={p}
+                  index={others.indexOf(p)}
+                  compact
+                  isTurn={state.current_turn_user_id === p.user_id}
+                  isTeammate
+                  targetable={supportTargeting && !p.is_eliminated}
+                  isTarget={question?.target_user_id === p.user_id}
+                  onTarget={(id) => targeting && doPlay(targeting, id)}
+                  fx={fxFor(p.user_id)}
+                  shaking={shaking[p.user_id]}
+                />
+              ))}
               {me && <PlayerPanel player={me} ram={ram} fx={fxFor(myId)} shaking={shaking[myId]} />}
             </div>
 
@@ -885,7 +952,7 @@ export default function BattlePage() {
               <p className="font-mono text-xs text-da-dim">
                 {me?.is_eliminated ? 'Kamu sudah tereliminasi · menonton' : myTurn ? 'klik kartu → jawab trivia → efek diterapkan' : `menunggu giliran ${turnPlayer?.name || 'lawan'}...`}
               </p>
-              <HandFan hand={hand} ram={ram} canPlay={canPlay} wide={wide} onPlay={onPlayCard} selectedId={targeting?.inventory_id ?? question?.inventory_id} />
+              <HandFan hand={hand} ram={ram} canPlay={canPlay} wide={wide} tall={tall} onPlay={onPlayCard} selectedId={targeting?.inventory_id ?? question?.inventory_id} />
             </div>
 
             <div className="order-3 flex flex-col items-center gap-3.5 lg:items-stretch">
@@ -894,11 +961,15 @@ export default function BattlePage() {
                 <CardPile count={me?.discard_count ?? 0} label="Discard" faded highlight={false} />
               </div>
               <p className="text-center font-mono text-[10px] text-da-dim">draw pile habis → discard dikocok ulang</p>
-              <Button variant="cta" size="lg" className="w-full max-w-[300px] lg:max-w-none" onClick={onEndTurn} disabled={!myTurn || busy || Boolean(question) || Boolean(targeting)}>
-                Akhiri giliran →
-              </Button>
+              <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t-3 border-da-ink bg-da-panel/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 lg:static lg:z-auto lg:block lg:border-0 lg:bg-transparent lg:p-0">
+                <Button variant="cta" size="lg" className="w-full max-w-[360px] lg:max-w-none" onClick={onEndTurn} disabled={!myTurn || busy || Boolean(question) || Boolean(targeting)}>
+                  Akhiri giliran →
+                </Button>
+              </div>
             </div>
           </section>
+
+          <BattleLog entries={state.log || []} myId={myId} isFfa={isFfa} className="flex lg:hidden" />
         </main>
       )}
 
@@ -906,7 +977,7 @@ export default function BattlePage() {
       {banner && (
         <div key={banner.id} className="ba-banner pointer-events-none fixed left-1/2 top-1/2 z-30" aria-live="polite">
           <span
-            className="block whitespace-nowrap rounded-[18px] border-3 border-da-ink px-8 py-3 font-display text-5xl font-extrabold shadow-pop-lg"
+            className="block whitespace-nowrap rounded-[18px] border-3 border-da-ink px-5 py-2.5 font-display text-3xl font-extrabold shadow-pop-lg sm:px-8 sm:py-3 sm:text-5xl"
             style={{ background: banner.mine ? COLORS.cyan : COLORS.panel, color: banner.mine ? COLORS.ink : COLORS.text }}
           >
             {banner.text}

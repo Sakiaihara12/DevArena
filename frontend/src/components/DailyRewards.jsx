@@ -65,7 +65,7 @@ export function DailyButton() {
     <button
       type="button"
       onClick={dailyStore.open}
-      className="relative flex h-10 cursor-pointer items-center gap-1.5 rounded-[12px] border-2 border-da-line bg-da-inset px-3 font-display text-sm font-bold text-da-text hover:border-da-yellow"
+      className="relative flex h-10 cursor-pointer items-center gap-1.5 rounded-[12px] border-2 border-da-line bg-da-inset px-2.5 sm:px-3 font-display text-sm font-bold text-da-text hover:border-da-yellow"
       aria-label={count ? `Hadiah harian, ${count} belum diklaim` : 'Hadiah harian'}
     >
       <span aria-hidden>🎁</span>

@@ -156,7 +156,7 @@ export default function UiKitPage() {
         </Section>
 
         <Section title="Menu & daftar">
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <MenuButton icon="rand()" title="Gacha" subtitle="Pity 37/50" />
             <MenuButton icon="[ ]" iconColor={COLORS.cyan} title="Deck" subtitle="15/15 kartu · deck aktif" />
             <DeckRow card={SAMPLE_CARDS[0]} onRemove={() => {}} />

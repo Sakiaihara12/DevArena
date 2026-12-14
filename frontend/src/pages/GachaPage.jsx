@@ -80,9 +80,9 @@ function SummonResult({ results, onClose, onAgain, onInventory, canAgain }) {
   const newCount = results.filter((r) => r.is_new).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#0a0c1a]/85 p-4">
+    <div className="fixed inset-0 z-50 flex overflow-y-auto bg-[#0a0c1a]/85 p-4">
       <div aria-hidden className="gc-rays pointer-events-none fixed left-1/2 top-1/2 size-[1100px]" style={{ transform: 'translate(-50%, -50%)', ...rays(legendary ? 'rgba(255,210,63,0.16)' : epic ? 'rgba(168,85,247,0.14)' : 'rgba(34,211,238,0.07)') }} />
-      <div role="dialog" aria-modal="true" aria-labelledby="summon-title" className="relative flex w-full max-w-[1000px] flex-col items-center gap-5 py-6 text-center">
+      <div role="dialog" aria-modal="true" aria-labelledby="summon-title" className="relative m-auto flex w-full max-w-[1000px] flex-col items-center gap-5 py-6 text-center">
         <h2 id="summon-title" className="da-pop-in font-display text-5xl font-extrabold sm:text-6xl" style={{ color: titleColor, textShadow: `0 6px 0 ${COLORS.ink}` }} key={title}>
           {title}
         </h2>
@@ -186,7 +186,7 @@ export default function GachaPage() {
     <ArenaBackground>
       <style>{GACHA_CSS}</style>
       <NavbarV2 />
-      <main className="mx-auto grid max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[256px_1fr_256px] lg:px-20 lg:py-10">
+      <main className="mx-auto grid grid-cols-1 max-w-[1440px] items-start gap-6 px-4 py-8 lg:grid-cols-[256px_minmax(0,1fr)_256px] lg:px-20 lg:py-10">
         {/* ===== Kiri ===== */}
         <aside className="order-2 flex flex-col gap-5 lg:order-1">
           <Panel className="flex flex-col gap-3 rounded-[16px] p-5">
@@ -255,7 +255,7 @@ export default function GachaPage() {
 
           {error && <p role="alert" className="rounded-[10px] border-2 border-da-pink px-3 py-2 font-body text-sm text-da-pink">{error}</p>}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {[[1, cost1], [10, cost10]].map(([count, cost]) => {
               const enough = gold >= cost;
               const ten = count === 10;

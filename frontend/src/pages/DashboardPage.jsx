@@ -15,9 +15,22 @@ const MODES = [
   { key: 'team', title: 'Tim 2v2', sub: '2 lawan 2', tag: 'SEGERA', disabled: true },
 ];
 
+// true kalau layar setidaknya selebar breakpoint sm (640px)
+function useIsSmUp() {
+  const query = '(min-width: 640px)';
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = () => setMatch(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return match;
+}
+
 function StatTile({ label, value, color = COLORS.text, children }) {
   return (
-    <div className="flex min-w-[96px] flex-col gap-0.5 rounded-[12px] border-3 border-da-ink bg-da-panel px-3.5 py-2.5 shadow-pop-sm">
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-[12px] sm:min-w-[96px] border-3 border-da-ink bg-da-panel px-3.5 py-2.5 shadow-pop-sm">
       <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-da-dim">{label}</span>
       <span className="font-display text-xl font-extrabold leading-6" style={{ color }}>{value}</span>
       {children}
@@ -33,6 +46,7 @@ export default function DashboardPage() {
   const [mode, setMode] = useState('bot');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const smUp = useIsSmUp();
 
   useEffect(() => {
     apiRequest('/profile').then((p) => setProfile(p?.data ?? null)).catch(() => {});
@@ -47,10 +61,10 @@ export default function DashboardPage() {
   const current = profile?.current_match;
   const name = user?.name || user?.username || 'Player';
 
-  // Preview 5 kartu terkuat di deck aktif
+  // Preview kartu terkuat di deck aktif: 5 kartu, 3 saja di layar HP supaya muat
   const preview = useMemo(
-    () => [...activeDeck].sort((a, b) => (b.rarity - a.rarity) || (b.attack - a.attack)).slice(0, 5),
-    [activeDeck],
+    () => [...activeDeck].sort((a, b) => (b.rarity - a.rarity) || (b.attack - a.attack)).slice(0, smUp ? 5 : 3),
+    [activeDeck, smUp],
   );
 
   const startBattle = async () => {
@@ -78,18 +92,18 @@ export default function DashboardPage() {
         <section className="flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="font-mono text-sm text-da-cyan">// welcome back</p>
-            <h1 className="flex flex-wrap items-center gap-3 font-display text-4xl font-extrabold text-da-text sm:text-[40px]">
+            <h1 className="flex flex-wrap items-center gap-3 break-words font-display text-3xl font-extrabold text-da-text sm:text-[40px]">
               Halo, {name}!
               {stats && <span className="-rotate-3"><Tag color={COLORS.yellow} outlined className="text-xs">WR {stats.win_rate}%</Tag></span>}
             </h1>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap">
             <StatTile label="Match" value={stats?.matches_played ?? '–'} />
             <StatTile label="Menang" value={stats?.wins ?? '–'} color={COLORS.green} />
             <StatTile label="Koleksi" value={profile ? `${profile.collection.cards_owned} kartu` : '–'} />
             <StatTile label="Pity" value={pity ? `${pity.pity_counter}/${pity.pity_limit}` : '–'} color={COLORS.yellow}>
               {pity && (
-                <div className="mt-1 h-1.5 w-[86px] overflow-hidden rounded-full bg-da-inset">
+                <div className="mt-1 h-1.5 w-full max-w-[86px] overflow-hidden rounded-full bg-da-inset">
                   <div className="h-full rounded-full bg-da-yellow" style={{ width: `${(pity.pity_counter / pity.pity_limit) * 100}%` }} />
                 </div>
               )}
@@ -115,18 +129,18 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <div className="grid items-start gap-6 lg:grid-cols-[1fr_300px]">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           {/* ===== Deck + mode + BATTLE ===== */}
           <Panel className="flex flex-col gap-6 rounded-[22px] p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <h2 className="font-display text-2xl font-extrabold text-da-text">{profile?.active_deck?.name || 'Main Deck'}</h2>
                 <Tag color={deckReady ? COLORS.green : COLORS.pink} outlined>{deckSize}/15 kartu</Tag>
               </div>
               <Button variant="ghost" size="sm" onClick={() => navigate('/deck')}>Ganti deck ⇄</Button>
             </div>
 
-            <div className="flex min-h-[250px] items-center justify-center overflow-x-auto px-2 pb-10 pt-6">
+            <div className="flex min-h-[200px] items-center justify-center-safe overflow-x-auto px-2 pb-8 pt-4 sm:min-h-[250px] sm:pb-10 sm:pt-6">
               {preview.length === 0 ? (
                 <p className="font-body text-da-muted">Deck masih kosong. Susun dulu di Deck Builder.</p>
               ) : (
@@ -135,10 +149,10 @@ export default function DashboardPage() {
                   return (
                     <div
                       key={card.id ?? card.inventory_id}
-                      className="shrink-0 transition-transform hover:z-10 hover:-translate-y-2"
-                      style={{ transform: `rotate(${offset * 4}deg) translateY(${Math.abs(offset) * 8}px)`, margin: '0 4px' }}
+                      className="-mx-4 shrink-0 transition-transform hover:z-10 hover:-translate-y-2 sm:-mx-3 lg:-mx-4 xl:-mx-3"
+                      style={{ transform: `rotate(${offset * 4}deg) translateY(${Math.abs(offset) * 8}px)` }}
                     >
-                      <GameCard card={card} size="xs" style={{ fontSize: 9.5 }} />
+                      <GameCard card={card} size="xs" style={{ fontSize: 'clamp(7.5px, 0.75vw, 9.5px)' }} />
                     </div>
                   );
                 })
@@ -177,9 +191,9 @@ export default function DashboardPage() {
               type="button"
               onClick={startBattle}
               disabled={busy}
-              className="flex min-h-[84px] cursor-pointer items-center justify-center gap-5 rounded-[18px] border-3 border-da-ink bg-da-yellow px-6 text-[#1a1300] shadow-[0_8px_0_0_#0a0c1a] transition-transform hover:brightness-105 active:translate-y-[5px] active:shadow-[0_3px_0_0_#0a0c1a] disabled:opacity-60"
+              className="flex min-h-[72px] cursor-pointer items-center justify-center gap-5 rounded-[18px] border-3 border-da-ink bg-da-yellow px-6 sm:min-h-[84px] text-[#1a1300] shadow-[0_8px_0_0_#0a0c1a] transition-transform hover:brightness-105 active:translate-y-[5px] active:shadow-[0_3px_0_0_#0a0c1a] disabled:opacity-60"
             >
-              <span className="font-display text-4xl font-extrabold">{busy ? 'MEMUAT...' : deckReady ? 'BATTLE!' : 'SUSUN DECK'}</span>
+              <span className="font-display text-3xl font-extrabold sm:text-4xl">{busy ? 'MEMUAT...' : deckReady ? 'BATTLE!' : 'SUSUN DECK'}</span>
               <span className="hidden text-left font-mono text-xs font-bold sm:block">
                 mode: {modeLabel}<br />deck: {profile?.active_deck?.name || 'Main Deck'}
               </span>

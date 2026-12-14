@@ -73,7 +73,7 @@ export default function SendMessageForm({ recipients = [], onSent, onCancel }) {
           <FieldError errors={errors} name="user_ids" />
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
           <div>
             <FieldLabel>Kirim ke</FieldLabel>
             <Segmented
@@ -117,7 +117,7 @@ export default function SendMessageForm({ recipients = [], onSent, onCancel }) {
         <FieldError errors={errors} name="body" />
       </label>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <FieldLabel hint={`0 = tanpa hadiah · maks ${MAX_GOLD.toLocaleString('id-ID')}`}>Koin</FieldLabel>
           <input type="number" min={0} max={MAX_GOLD} value={gold} onChange={(e) => setGold(e.target.value)} placeholder="0" aria-label="Jumlah koin" className={inputClass} />

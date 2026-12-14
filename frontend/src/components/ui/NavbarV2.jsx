@@ -5,6 +5,7 @@ import { COLORS, initials } from './theme';
 import { AdminBadge, isAdminPlayer } from './index';
 import { DailyButton, DailyModal } from '../DailyRewards';
 import { InboxButton, InboxModal } from '../Inbox';
+import { SoundToggle } from '../BackgroundMusic';
 
 // Navbar UI v2 (Figma "Navbar" di halaman v2). Dipakai semua halaman pemain yang sudah v2.
 const NAV_ITEMS = [
@@ -59,12 +60,12 @@ export default function NavbarV2() {
 
   return (
     <header className="relative z-30 border-b-3 border-da-ink bg-da-panel font-body text-da-text">
-      <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between gap-4 px-4 lg:px-8">
-        <div className="flex items-center gap-9">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-4 sm:px-4 lg:px-8">
+        <div className="flex min-w-0 items-center gap-9">
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
-            className="cursor-pointer font-display text-[28px] font-extrabold leading-none"
+            className="shrink-0 cursor-pointer font-display text-[22px] font-extrabold leading-none sm:text-[28px]"
             style={{ textShadow: `0 3px 0 ${COLORS.ink}` }}
           >
             DEV<span className="text-da-cyan">ARENA</span>
@@ -76,8 +77,11 @@ export default function NavbarV2() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {isAdminPlayer(user) && <AdminBadge className="hidden sm:inline-flex" />}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {/* AdminBadge memakai Tag (inline-flex), jadi disembunyikan lewat pembungkus supaya `hidden` tidak kalah urutan CSS */}
+          {isAdminPlayer(user) && <span className="hidden sm:inline-flex"><AdminBadge /></span>}
+          {/* di layar kecil tombol musik pindah ke menu ≡ supaya logo tidak tertutup */}
+          <span className="hidden sm:flex"><SoundToggle /></span>
           <InboxButton />
           <DailyButton />
           <span className="hidden items-center gap-2 rounded-full border-2 border-da-line bg-da-inset py-[5px] pl-2 pr-3.5 sm:flex" title="Gold">
@@ -138,10 +142,11 @@ export default function NavbarV2() {
       </div>
 
       {menuOpen && (
-        <nav className="flex flex-col gap-1.5 border-t-2 border-da-line px-4 py-3 lg:hidden" aria-label="Menu utama">
+        <nav className="grid grid-cols-2 gap-1.5 border-t-2 border-da-line px-3 py-3 text-center sm:grid-cols-4 sm:px-4 lg:hidden" aria-label="Menu utama">
           {NAV_ITEMS.map((item) => (
             <NavLink key={item.to} to={item.to} className={navClass} onClick={() => setMenuOpen(false)}>{item.label}</NavLink>
           ))}
+          <SoundToggle withLabel className="col-span-2 sm:hidden" />
         </nav>
       )}
       <DailyModal />

@@ -8,16 +8,17 @@ import { COLORS, avatarColor } from '../components/ui/theme';
 // Leaderboard v2: peringkat PvP (match lawan bot tidak dihitung).
 
 const PODIUM = [
-  { rank: 1, color: '#f5b700', label: 'JUARA 1', height: 'sm:mt-0' },
-  { rank: 2, color: '#c0c7d6', label: 'JUARA 2', height: 'sm:mt-8' },
-  { rank: 3, color: '#d08a4e', label: 'JUARA 3', height: 'sm:mt-12' },
+  // order: di HP urut #1, #2, #3 dari atas; mulai sm tampil sebagai podium #2 · #1 · #3
+  { rank: 1, color: '#f5b700', label: 'JUARA 1', height: 'order-1 sm:order-2 sm:mt-0' },
+  { rank: 2, color: '#c0c7d6', label: 'JUARA 2', height: 'order-2 sm:order-1 sm:mt-8' },
+  { rank: 3, color: '#d08a4e', label: 'JUARA 3', height: 'order-3 sm:mt-12' },
 ];
 const rankColor = (rank) => PODIUM.find((p) => p.rank === rank)?.color || COLORS.dim;
 
 function PodiumCard({ slot, player, isMe }) {
   return (
     <Panel
-      className={`flex flex-1 flex-col items-center gap-3 rounded-[20px] p-5 text-center ${slot.height}`}
+      className={`flex min-w-0 flex-1 flex-col items-center gap-2 rounded-[20px] p-4 text-center sm:gap-3 sm:p-5 ${slot.height}`}
       style={{ borderColor: slot.color, boxShadow: slot.rank === 1 ? `0 0 34px ${slot.color}44, 0 7px 0 0 ${COLORS.ink}` : undefined }}
     >
       <span className="font-mono text-[11px] font-bold tracking-[0.15em]" style={{ color: slot.color }}>{slot.label}</span>
@@ -32,9 +33,9 @@ function PodiumCard({ slot, player, isMe }) {
           </div>
         </>
       ) : (
-        <p className="py-8 font-body text-sm text-da-dim">Belum ada pemain</p>
+        <p className="py-3 font-body text-sm text-da-dim sm:py-8">Belum ada pemain</p>
       )}
-      <span className="font-display text-5xl font-extrabold" style={{ color: slot.color, textShadow: `0 4px 0 ${COLORS.ink}` }}>#{slot.rank}</span>
+      <span className="font-display text-4xl font-extrabold sm:text-5xl" style={{ color: slot.color, textShadow: `0 4px 0 ${COLORS.ink}` }}>#{slot.rank}</span>
     </Panel>
   );
 }
@@ -73,7 +74,7 @@ export default function LeaderboardPage() {
             <p className="font-mono text-sm text-da-cyan">// peringkat PvP</p>
             <h1 className="font-display text-[40px] font-extrabold leading-tight">Leaderboard</h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Chip>{isAdminPlayer(user) ? 'akun admin tidak ikut peringkat' : 'match lawan bot tidak dihitung'}</Chip>
             <Button variant="ghost" size="sm" onClick={load} disabled={loading}>Refresh</Button>
           </div>
@@ -97,7 +98,7 @@ export default function LeaderboardPage() {
                 <p className="font-mono text-[11px] text-da-dim">// posisi kamu</p>
                 {me ? (
                   <p className="font-display text-2xl font-extrabold text-da-cyan">
-                    #{me.rank} <span className="font-mono text-sm font-normal text-da-text">{me.wins} menang · {me.losses} kalah · {me.win_rate}% WR</span>
+                    #{me.rank} <span className="block font-mono text-sm font-normal text-da-text sm:inline">{me.wins} menang · {me.losses} kalah · {me.win_rate}% WR</span>
                   </p>
                 ) : (
                   <p className="font-body text-sm">Kamu belum masuk peringkat. Menangkan match PvP untuk naik!</p>
@@ -106,11 +107,13 @@ export default function LeaderboardPage() {
               <Button variant="cta" onClick={() => navigate('/lobby', { state: { mode: 'pvp' } })}>Main PvP →</Button>
             </Panel>
 
-            <Panel flat className="overflow-x-auto rounded-[18px] p-4">
-              <table className="w-full min-w-[560px] border-separate border-spacing-y-1.5 text-left">
+            <Panel flat className="overflow-x-auto rounded-[18px] p-2 sm:p-4">
+              <table className="w-full border-separate border-spacing-y-1.5 text-left">
                 <thead>
                   <tr className="font-mono text-[10px] uppercase tracking-[0.08em] text-da-dim">
-                    {['Rank', 'Pemain', 'Menang', 'Kalah', 'Match', 'Win rate'].map((h) => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}
+                    {[['Rank'], ['Pemain'], ['Menang'], ['Kalah', true], ['Match', true], ['Win rate']].map(([h, wideOnly]) => (
+                      <th key={h} className={`px-2 py-2 font-bold sm:px-3 ${wideOnly ? 'hidden sm:table-cell' : ''}`}>{h}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -121,19 +124,19 @@ export default function LeaderboardPage() {
                     const mine = p.user_id === myId;
                     return (
                       <tr key={p.user_id} className={mine ? 'bg-da-cyan/10' : i % 2 === 0 ? 'bg-da-inset' : 'bg-da-panel-2/40'}>
-                        <td className="rounded-l-[10px] px-3 py-2.5 font-display text-base font-extrabold" style={{ color: rankColor(p.rank) }}>#{p.rank}</td>
-                        <td className="px-3">
-                          <span className="flex items-center gap-2.5">
+                        <td className="rounded-l-[10px] px-2 py-2.5 font-display sm:px-3 text-base font-extrabold" style={{ color: rankColor(p.rank) }}>#{p.rank}</td>
+                        <td className="max-w-0 px-2 sm:px-3">
+                          <span className="flex min-w-0 items-center gap-2.5">
                             <Avatar name={p.name} size={30} color={mine ? COLORS.cyan : avatarColor(i)} />
-                            <span className={`font-body text-sm font-bold ${mine ? 'text-da-cyan' : ''}`}>{p.name}{mine && ' (kamu)'}</span>
+                            <span className={`truncate font-body text-sm font-bold ${mine ? 'text-da-cyan' : ''}`}>{p.name}{mine && ' (kamu)'}</span>
                           </span>
                         </td>
-                        <td className="px-3 font-mono text-sm font-bold text-da-green">{p.wins}</td>
-                        <td className="px-3 font-mono text-sm font-bold text-da-pink">{p.losses}</td>
-                        <td className="px-3 font-mono text-sm text-da-muted">{p.matches_played}</td>
-                        <td className="rounded-r-[10px] px-3">
+                        <td className="px-2 font-mono text-sm font-bold text-da-green sm:px-3">{p.wins}</td>
+                        <td className="hidden px-3 font-mono text-sm font-bold text-da-pink sm:table-cell">{p.losses}</td>
+                        <td className="hidden px-3 font-mono text-sm text-da-muted sm:table-cell">{p.matches_played}</td>
+                        <td className="rounded-r-[10px] px-2 sm:px-3">
                           <span className="flex items-center gap-2">
-                            <span className="h-2 w-20 overflow-hidden rounded-full bg-da-panel-2"><span className="block h-full rounded-full bg-da-cyan" style={{ width: `${p.win_rate}%` }} /></span>
+                            <span className="hidden h-2 w-20 overflow-hidden rounded-full bg-da-panel-2 sm:block"><span className="block h-full rounded-full bg-da-cyan" style={{ width: `${p.win_rate}%` }} /></span>
                             <span className="font-mono text-xs">{p.win_rate}%</span>
                           </span>
                         </td>

@@ -67,7 +67,7 @@ export function InboxButton() {
     <button
       type="button"
       onClick={inboxStore.open}
-      className="relative flex h-10 cursor-pointer items-center gap-1.5 rounded-[12px] border-2 border-da-line bg-da-inset px-3 font-display text-sm font-bold text-da-text hover:border-da-cyan"
+      className="relative flex h-10 cursor-pointer items-center gap-1.5 rounded-[12px] border-2 border-da-line bg-da-inset px-2.5 sm:px-3 font-display text-sm font-bold text-da-text hover:border-da-cyan"
       aria-label={unread ? `Inbox, ${unread} pesan belum dibaca` : 'Inbox'}
     >
       <span aria-hidden>✉</span>
