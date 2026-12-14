@@ -12,8 +12,8 @@ import { COLORS } from '../components/ui/theme';
 const MODES = [
   { key: 'bot', title: 'vs AI Bot', sub: 'latihan' },
   { key: 'pvp', title: 'PvP 1v1', sub: 'lawan pemain' },
-  { key: 'ffa', title: 'Free-For-All', sub: '3–4 pemain', tag: 'BONUS' },
-  { key: 'team', title: 'Tim 2v2', sub: '2 lawan 2', tag: 'lawan pemain dengan tim'},
+  { key: 'ffa', title: 'Free-For-All', sub: '3–4 pemain'},
+  { key: 'team', title: 'Tim 2v2', sub: '2 lawan 2'},
 ];
 
 // true kalau layar setidaknya selebar breakpoint sm (640px)
@@ -153,7 +153,7 @@ export default function DashboardPage() {
                       className="-mx-4 shrink-0 transition-transform hover:z-10 hover:-translate-y-2 sm:-mx-3 lg:-mx-4 xl:-mx-3"
                       style={{ transform: `rotate(${offset * 4}deg) translateY(${Math.abs(offset) * 8}px)` }}
                     >
-                      <GameCard card={card} size="xs" style={{ fontSize: 'clamp(7.5px, 0.75vw, 9.5px)' }} />
+                      <GameCard card={card} size="xs" style={{ fontSize: 'clamp(6.5px, max(0.75vw, min(7.5px, 2.05vw)), 9.5px)' }} />
                     </div>
                   );
                 })
@@ -172,15 +172,18 @@ export default function DashboardPage() {
                     disabled={m.disabled}
                     onClick={() => { setMode(m.key); playSfx('select'); }}
                     className={[
-                      'flex cursor-pointer flex-col items-center gap-0.5 rounded-[10px] px-2 py-2.5 transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+                      'flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] px-2 py-2.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-45',
                       active ? 'bg-da-cyan text-da-ink' : 'text-da-text hover:bg-da-panel',
                     ].join(' ')}
                   >
-                    <span className="flex items-center gap-1.5 font-display text-[15px] font-extrabold">
-                      {m.title}
-                      {m.tag && <Tag color={m.disabled ? COLORS.line : '#a855f7'} textColor={m.disabled ? COLORS.muted : COLORS.ink} className="text-[8px]">{m.tag}</Tag>}
-                    </span>
-                    <span className={`font-mono text-[11px] ${active ? 'text-da-ink/70' : 'text-da-dim'}`}>{m.sub}</span>
+                    <span className="font-display text-[15px] font-extrabold leading-tight">{m.title}</span>
+                    <span className={`font-mono text-[11px] leading-tight ${active ? 'text-da-ink/70' : 'text-da-dim'}`}>{m.sub}</span>
+                    {/* label di baris sendiri supaya label panjang bisa turun baris tanpa melebarkan kotak */}
+                    {m.tag && (
+                      <Tag color={m.disabled ? COLORS.line : '#a855f7'} textColor={m.disabled ? COLORS.muted : COLORS.ink} className="max-w-full text-[9px]">
+                        <span className="whitespace-normal leading-tight">{m.tag}</span>
+                      </Tag>
+                    )}
                   </button>
                 );
               })}

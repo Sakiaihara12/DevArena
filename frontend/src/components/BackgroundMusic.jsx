@@ -224,6 +224,20 @@ function VolumeSlider({ value, disabled, label = 'Volume musik', onChange = musi
 export function BackgroundMusic() {
   const { pathname } = useLocation();
   useEffect(() => { setTrack(trackFor(pathname)); }, [pathname]);
+
+  // Bunyi "select" untuk setiap klik tombol / link di halaman pemain.
+  // Tombol yang punya bunyi sendiri cukup diberi atribut data-sfx="off".
+  useEffect(() => {
+    const onClick = (e) => {
+      if (window.location.pathname.startsWith('/admin')) return; // panel admin tanpa suara
+      const el = e.target.closest?.('button, a[href], [role="button"], [role="radio"], [role="tab"]');
+      if (!el || el.closest('[data-sfx="off"]')) return;
+      playSfx('select');
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+
   return null;
 }
 

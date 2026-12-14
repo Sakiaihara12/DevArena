@@ -278,6 +278,7 @@ export default function GachaPage() {
                   type="button"
                   onClick={() => summon(count)}
                   disabled={busy || !enough}
+                  data-sfx="off"
                   className={[
                     'flex min-h-[64px] cursor-pointer items-center justify-center gap-4 rounded-[16px] border-3 border-da-ink px-5 shadow-pop transition-transform hover:brightness-105 active:translate-y-[4px] active:shadow-[0_2px_0_0_#0a0c1a] disabled:cursor-not-allowed disabled:opacity-50',
                     ten ? 'bg-da-yellow text-[#1a1300]' : 'bg-da-panel-2 text-da-text',
